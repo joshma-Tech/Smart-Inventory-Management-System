@@ -1,0 +1,23 @@
+# dependencies
+node_modules
+dist
+
+# logs
+*.log
+
+# system files
+.DS_Store
+
+# environment / local config
+.env
+.env.local
+
+# editor / workspace settings
+.vscode
+.idea
+
+# testing / debug
+coverage
+*.test.js
+*.spec.js
+*.debug.log

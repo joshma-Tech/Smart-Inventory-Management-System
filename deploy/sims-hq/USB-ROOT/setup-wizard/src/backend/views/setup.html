@@ -1,0 +1,161 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIMS Setup Wizard</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;background:#f4f4f4;margin:40px}
+form{background:#fff;padding:24px;max-width:480px;margin:auto;border-radius:8px;
+     box-shadow:0 2px 8px rgba(0,0,0,.12)}
+h1{text-align:center;margin:0 0 24px}
+h2{margin:24px 0 8px;font-size:18px}
+label{display:block;margin-top:12px;font-weight:bold}
+input{width:100%;padding:8px;border:1px solid #ccc;border-radius:4px;margin-top:4px}
+input[readonly]{background:#eee}
+button{margin-top:28px;width:100%;padding:12px;background:#007acc;color:#fff;
+       border:0;border-radius:4px;font-size:16px;cursor:pointer}
+button:hover{background:#005fa3}
+small{color:#888}
+
+/* centered overlay error box */
+#errorBox{
+  position:fixed; inset:0; background:rgba(0,0,0,.35); display:none;
+  align-items:center; justify-content:center; z-index:9999;
+}
+#errorBox > div{
+  background:#fff; padding:24px 32px; border-radius:8px; max-width:320px;
+  box-shadow:0 4px 12px rgba(0,0,0,.25); text-align:center;
+}
+#errorBox button{margin-top:16px; padding:8px 20px;}
+</style></head><body>
+<form method="POST" action="/setup">
+<h1>SIMS HQ • Setup Wizard</h1>
+
+<h2>1 · Initial Admin</h2>
+<label>Admin Username <input name="adminUser" required></label>
+<label>Admin Password <input name="adminPass" type="password" required></label>
+<label>JWT Secret Key <input name="jwtSecret" placeholder="Enter secure key" required></label>
+
+<h2>2 · Networking</h2>
+<label>HQ LAN Host <input name="hqLan" placeholder="Enter your LAN IP manually" required></label>
+<label>HQ WAN IP (optional) <input name="hqWanIp" placeholder="203.0.113.42"></label>
+<label>HQ WAN DNS (optional) <input name="hqWanDns" placeholder="hq-vpn.example.com"></label>
+<label>HQ API Port (fixed)
+  <input name="hqApiPort" value="33030" readonly>
+</label>
+
+<h2>3 · Kafka (LAN)</h2>
+<label>Broker 1 LAN <input name="br1Lan" value="{{BR1_LAN}}" readonly></label>
+<label>Broker 2 LAN <input name="br2Lan" value="{{BR2_LAN}}" readonly></label>
+<label>Broker 3 LAN <input name="br3Lan" value="{{BR3_LAN}}" readonly></label>
+<label>Bootstrap LAN <input value="{{BOOTSTRAP_LAN}}" readonly></label>
+
+<h2>4 · Kafka (WAN / VPN – optional)</h2>
+
+<label>Broker 1 WAN IP
+  <input name="br1WanIp" placeholder="Write Hq Wan IP" readonly onfocus="this.blur()">
+</label>
+<label>Broker 1 WAN DNS
+  <input name="br1WanDns" placeholder="Write Hq DNS" readonly onfocus="this.blur()">
+</label>
+
+<label>Broker 2 WAN IP
+  <input name="br2WanIp" placeholder="Write Hq Wan IP" readonly onfocus="this.blur()">
+</label>
+<label>Broker 2 WAN DNS
+  <input name="br2WanDns" placeholder="Write Hq DNS" readonly onfocus="this.blur()">
+</label>
+
+<label>Broker 3 WAN IP
+  <input name="br3WanIp" placeholder="Write Hq Wan IP" readonly onfocus="this.blur()">
+</label>
+<label>Broker 3 WAN DNS
+  <input name="br3WanDns" placeholder="Write Hq DNS" readonly onfocus="this.blur()">
+</label>
+
+
+<button type="submit">Complete Setup</button>
+</form>
+<div id="errorBox">
+  <div>
+    <p id="errorMsg" style="color:#c00;font-weight:bold;margin:0"></p>
+    <button onclick="errorBox.style.display='none'">OK</button>
+  </div>
+</div>
+
+<script>
+/* auto-prefill WAN broker fields when user enters HQ WAN IP/DNS */
+const wanIp  = document.querySelector('[name="hqWanIp"]');
+const wanDns = document.querySelector('[name="hqWanDns"]');
+const brIp   = ['br1WanIp','br2WanIp','br3WanIp'].map(n=>document.querySelector(`[name="${n}"]`));
+const brDns  = ['br1WanDns','br2WanDns','br3WanDns'].map(n=>document.querySelector(`[name="${n}"]`));
+
+function syncWan() {
+  const ip  = wanIp.value.trim();
+  const dns = wanDns.value.trim();
+
+  if (ip) {
+    brIp.forEach((el, i) => {
+      el.value = `${ip}:${29092 + i}`;   // ✅ correct WAN ports
+    });
+  } else {
+    brIp.forEach(el => el.value = '');   // ✅ clear if HQ WAN IP is empty
+  }
+
+  if (dns) {
+    brDns.forEach((el, i) => {
+      el.value = `${dns}:${29092 + i}`;  // ✅ correct WAN ports
+    });
+  } else {
+    brDns.forEach(el => el.value = '');  // ✅ clear if HQ DNS is empty
+  }
+}
+wanIp.addEventListener('blur',syncWan); wanDns.addEventListener('blur',syncWan);
+</script>
+
+<script>
+const form      = document.querySelector('form');
+const errorBox  = document.getElementById('errorBox');
+const errorMsg  = document.getElementById('errorMsg');
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();                 // stay on page
+
+  try {
+    const data = new URLSearchParams(new FormData(form));
+    const r    = await fetch('/setup', {
+      method : 'POST',
+      headers: {
+        'Accept'       : 'application/json',
+        'Content-Type' : 'application/x-www-form-urlencoded'
+      },
+      body   : data
+    });
+
+    /* try JSON first; fall back to plain text */
+    let payload;
+    const text = await r.text();
+    try { payload = JSON.parse(text); } catch { payload = { msg:text }; }
+
+    if (!r.ok) {
+      errorMsg.textContent = payload.msg || 'Validation error';
+      errorBox.style.display = 'flex';
+    } else {
+      alert('✅ Setup complete – restart the SIMS stack');
+      [...form.elements].forEach(el => el.disabled = true);
+    }
+
+  } catch (err) {
+    errorMsg.textContent = 'Network / server error – check console';
+    errorBox.style.display = 'flex';
+    console.error(err);
+  }
+});
+</script>
+<script>
+  // Optional: prefill BR1–3 WAN IP/DNS if HQ WAN is already filled on load
+  window.addEventListener('DOMContentLoaded', () => {
+    syncWan();  // 🔁 Run prefill on page load
+  });
+</script>
+
+
+</body></html>

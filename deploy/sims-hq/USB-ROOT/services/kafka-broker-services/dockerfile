@@ -1,0 +1,20 @@
+# ✅ Use stable and compatible base image
+FROM openjdk:17
+
+# ✅ Set working directory where Kafka will run
+WORKDIR /opt/kafka
+
+# ✅ Copy Kafka distribution (bins, libs, etc.)
+COPY kafka/ .
+
+# ✅ Copy your custom startup script
+COPY start.sh /app/start.sh
+
+# ✅ Make the startup script executable
+RUN chmod +x /app/start.sh
+
+# ✅ Expose broker and controller ports
+EXPOSE 9092 9093 9094 9095
+
+# ✅ Entrypoint to launch Kafka
+ENTRYPOINT ["/app/start.sh"]

@@ -1,0 +1,18 @@
+# Node.js
+node_modules/
+.env
+dist/
+*.log
+npm-debug.log*
+
+# Docker
+docker-compose.override.yml
+Dockerfile.local
+
+# Mac & VSCode
+.DS_Store
+.vscode/
+
+# Build outputs
+build/
+.cache/

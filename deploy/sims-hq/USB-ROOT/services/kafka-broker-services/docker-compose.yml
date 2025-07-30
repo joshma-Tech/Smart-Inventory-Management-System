@@ -1,0 +1,74 @@
+version: '3.9'
+
+services:
+  # ──────────────── Broker 1 ────────────────
+  kafka1:
+    build: .
+    container_name: kafka1
+    hostname: kafka1
+    ports:
+      - "9092:9092"  # broker
+      - "9093:9093"  # controller
+      - "19092:19092" #LAN
+      - "29092:29092" #WAN
+    volumes:
+      - ./kafka1/data:/opt/kafka/data
+      - ./kafka1/config/server.properties:/opt/kafka/config/server.properties
+      - setup_env:/app/env
+      - kafka_cluster_env:/app/cluster_env
+    environment:
+      - KAFKA_BROKER_ID=1
+      - KAFKA_LISTENERS=DOCKER://kafka1:9092,LAN://0.0.0.0:19092,WAN://0.0.0.0:29092,CONTROLLER://kafka1:9093
+      - KAFKA_ADVERTISED_LISTENERS=DOCKER://kafka1:9092,LAN://${BROKER1_LAN}${BROKER1_WAN:+,WAN://${BROKER1_WAN}},CONTROLLER://kafka1:9093
+  # ──────────────── Broker 2 ────────────────
+  kafka2:
+    build: .
+    container_name: kafka2
+    hostname: kafka2
+    ports:
+      - "9193:9093"  # broker
+      - "9094:9094"  # controller
+      - "19093:19093" #LAN
+      - "29093:29093" #WAN
+    volumes:
+      - ./kafka2/data:/opt/kafka/data
+      - ./kafka2/config/server.properties:/opt/kafka/config/server.properties
+      - setup_env:/app/env
+      - kafka_cluster_env:/app/cluster_env
+    environment:
+      - KAFKA_BROKER_ID=2
+      - KAFKA_LISTENERS=DOCKER://kafka2:9093,LAN://0.0.0.0:19093,WAN://0.0.0.0:29093,CONTROLLER://kafka2:9094
+      - KAFKA_ADVERTISED_LISTENERS=DOCKER://kafka2:9093,LAN://${BROKER2_LAN}${BROKER2_WAN:+,WAN://${BROKER2_WAN}},CONTROLLER://kafka2:9094
+
+  # ──────────────── Broker 3 ────────────────
+  kafka3:
+    build: .
+    container_name: kafka3
+    hostname: kafka3
+    ports:
+      - "9194:9094"  # broker
+      - "9095:9095"  # controller
+      - "19094:19094" #LAN
+      - "29094:29094" #WAN
+    volumes:
+      - ./kafka3/data:/opt/kafka/data
+      - ./kafka3/config/server.properties:/opt/kafka/config/server.properties
+      - setup_env:/app/env
+      - kafka_cluster_env:/app/cluster_env
+    environment:
+      - KAFKA_BROKER_ID=3
+      - KAFKA_LISTENERS=DOCKER://kafka3:9094,LAN://0.0.0.0:19094,WAN://0.0.0.0:29094,CONTROLLER://kafka3:9095
+      - KAFKA_ADVERTISED_LISTENERS=DOCKER://kafka3:9094,LAN://${BROKER3_LAN}${BROKER3_WAN:+,WAN://${BROKER3_WAN}},CONTROLLER://kafka3:9095
+# ──────────────── Shared Volumes ────────────────
+volumes:
+  setup_env:
+    external: true
+    name: usb-root_setup_env
+
+  kafka_cluster_env:
+    external: true
+
+
+networks:
+  default:
+    name: kafka-broker-services_default

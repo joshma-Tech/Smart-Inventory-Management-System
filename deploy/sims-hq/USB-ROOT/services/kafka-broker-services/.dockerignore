@@ -1,0 +1,33 @@
+# Node modules & local dev files
+node_modules/
+*.log
+*.tmp
+*.swp
+
+# Environment and setup files
+.env
+.env.*
+.setup-lock
+
+# Docker and Compose files (not needed in image itself)
+Dockerfile
+docker-compose.yml
+docker-compose*.yml
+
+# Backup files and tarballs
+*.tar
+*.tar.gz
+*.zip
+
+# Editor & OS junk
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Git
+.git
+.gitignore
+
+# Optional: exclude USB-ROOT if present
+USB-ROOT/
