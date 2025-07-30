@@ -1,0 +1,19 @@
+# Ignore everything not needed inside Docker image
+.env
+.setup-lock
+Dockerfile
+docker-compose.yml
+*.log
+*.tar
+*.zip
+*.sh
+.git
+.gitignore
+.vscode/
+*.md
+.DS_Store
+
+# Ignore dev/local files
+node_modules/
+USB-ROOT/
+.env.*

@@ -1,0 +1,14 @@
+# --- Node ---
+node_modules/
+npm-debug.log*
+
+# --- Secrets ---
+.env
+
+# --- Mac / editor files ---
+.DS_Store
+.vscode/
+
+# --- Logs / temp ---
+*.log
+tmp/

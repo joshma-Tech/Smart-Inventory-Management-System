@@ -1,0 +1,96 @@
+version: "3.9"
+
+services:
+  setup-wizard:
+    build: ./setup-wizard
+    container_name: setup-wizard
+    ports:
+      - "5050:5050"
+    volumes:
+      - setup_env:/app/env     # this is okay here (as list)
+    networks:
+      - sims-network
+  
+  auth-login-service:
+    container_name: auth-login-service
+    build:
+      context: ./services/auth-login-service/backend
+    ports:
+      - "3000:3000"  # this is correctly a list under ports
+    restart: unless-stopped
+    volumes:
+      - usb-root_setup_env:/app/env
+    networks:
+      - sims-network
+  api-gateway-service:
+    container_name: api-gateway-service
+    build:
+      context: ./services/api-gateway-service
+    ports:
+      - "40001:40001"
+    restart: unless-stopped
+    depends_on:
+      - auth-login-service
+    environment:
+      - NODE_ENV=production
+      - AUTH_SERVICE_URL=http://auth-login-service:3000
+    volumes:
+      - ./services/api-gateway-service:/app
+    networks:
+      - sims-network
+
+  sims-frontend:
+    container_name: sims-frontend
+    build:
+      context: ./services/auth-login-service/frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - api-gateway-service
+    networks:
+      - sims-network
+
+  
+  user-management-service:
+    container_name: user-management-service
+    build:
+      context: ./services/user-management-service/user-backend
+    ports:
+      - "3200:3200"
+    depends_on:
+      - user-mysql
+    restart: unless-stopped
+    volumes:
+      - user-management_env:/app/env
+    networks:
+      - sims-network
+
+  user-mysql:
+    image: mysql:8.4
+    container_name: user-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root9959853311
+      MYSQL_DATABASE: sims_user_service
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: "usermanagementservice^0279003311"
+    volumes:
+      - user-mysql-data:/var/lib/mysql
+    networks:
+      - sims-network
+    ports:
+      - "3310:3306"
+
+
+volumes:
+  setup_env:               # 👈 this part must be present and properly aligned
+  usb-root_setup_env:
+    external: true
+  user-management_env:
+     external: true
+  user-mysql-data:
+
+
+networks:
+  sims-network:
+    driver: bridge
