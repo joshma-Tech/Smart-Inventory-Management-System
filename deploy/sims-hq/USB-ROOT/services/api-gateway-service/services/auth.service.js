@@ -8,7 +8,7 @@ const AUTH_URL = process.env.AUTH_SERVICE_URL || 'http://auth-login-service:3000
 
 export const login = async (req, res) => {
   try {
-    const response = await axios.post(`${AUTH_URL}/login`, req.body);
+    const response = await axios.post(`${AUTH_URL}/lgoin`, req.body);
     res.status(response.status).json(response.data);
   } catch (error) {
     console.error('❌ Error from auth service:', error.message);
