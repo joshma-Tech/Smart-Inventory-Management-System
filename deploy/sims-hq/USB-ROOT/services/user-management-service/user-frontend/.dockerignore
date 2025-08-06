@@ -1,0 +1,26 @@
+# Node modules
+node_modules
+npm-debug.log
+yarn.lock
+.pnpm-debug.log
+
+# Build output
+dist
+build
+
+# System files
+.DS_Store
+.env
+.env.*   # ignore all .env files unless specifically needed
+.git
+# Editor / OS files
+.vscode
+.idea
+*.swp
+*.swo
+*.log
+
+# Test files
+coverage
+*.test.*
+__tests__/
