@@ -11,8 +11,16 @@ RUN npm install
 # Copy app source code
 COPY . .
 
-# Expose the app port
+# Copy the entrypoint script and give execution permission
+COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+
+# Ensure correct line endings (fix for macOS/Windows users)
+RUN apt-get update && apt-get install -y dos2unix
+RUN dos2unix /app/docker-entrypoint.sh
+RUN chmod +x /app/docker-entrypoint.sh
+
+# Expose app port
 EXPOSE 3200
 
-# Start app directly
-CMD ["node", "server.js"]
+# Use the script as entrypoint
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
