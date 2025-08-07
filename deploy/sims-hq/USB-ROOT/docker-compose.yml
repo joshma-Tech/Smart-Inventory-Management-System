@@ -1,6 +1,20 @@
 version: "3.9"
 
 services:
+
+  supplier-backend:
+    container_name: supplier-backend
+    build:
+      context: ./services/supplier-service/supplier-backend
+    ports:
+      - "3307:3000"
+    restart: unless-stopped
+    volumes:
+      - ./services/supplier-service/supplier-backend:/app
+    networks:
+      - sims-network
+
+
   setup-wizard:
     build: ./setup-wizard
     container_name: setup-wizard
@@ -53,7 +67,6 @@ services:
       - api-gateway-service
     networks:
       - sims-network
-
   
   user-management-service:
     container_name: user-management-service
