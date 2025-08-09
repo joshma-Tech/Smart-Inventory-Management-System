@@ -6,14 +6,17 @@ services:
     container_name: supplier-backend
     build:
       context: ./services/supplier-service/supplier-backend
+      dockerfile: Dockerfile
     ports:
-      - "3307:3000"
+      - "3220:3220"  # Match .env SUPPLIER_PORT and EXPOSE in Dockerfile
     restart: unless-stopped
+    depends_on:
+      - supplier-mysql
     volumes:
       - ./services/supplier-service/supplier-backend:/app
+      - supplier_env:/app/env
     networks:
       - sims-network
-
 
   setup-wizard:
     build: ./setup-wizard
@@ -108,6 +111,22 @@ services:
     ports:
       - "3310:3306"
 
+  supplier-mysql:
+    image: mysql:8.4
+    container_name: supplier-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root5533155
+      MYSQL_DATABASE: sims_supplier_service
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: "supplierservice^5533155"
+    volumes:
+      - supplier-mysql-data:/var/lib/mysql
+    networks:
+      - sims-network
+    ports:
+      - "3316:3306"
+
 
 volumes:
   setup_env:               # 👈 this part must be present and properly aligned
@@ -116,6 +135,9 @@ volumes:
   user-management_env:
      external: true
   user-mysql-data:
+  supplier-mysql-data:
+  supplier_env:               # 👈 Make sure this is included!
+    external: true
 
 
 networks:
