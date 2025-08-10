@@ -1,6 +1,20 @@
 version: "3.9"
 
 services:
+
+  supplier-backend:
+    container_name: supplier-backend
+    build:
+      context: ./services/supplier-service/supplier-backend
+    ports:
+      - "3307:3000"
+    restart: unless-stopped
+    volumes:
+      - ./services/supplier-service/supplier-backend:/app
+    networks:
+      - sims-network
+
+
   setup-wizard:
     build: ./setup-wizard
     container_name: setup-wizard
@@ -18,8 +32,10 @@ services:
     ports:
       - "3000:3000"  # this is correctly a list under ports
     restart: unless-stopped
+    depends_on:
+      - user-management-service
     volumes:
-      - usb-root_setup_env:/app/env
+      - user-management_env:/app/env
     networks:
       - sims-network
   api-gateway-service:
@@ -34,8 +50,10 @@ services:
     environment:
       - NODE_ENV=production
       - AUTH_SERVICE_URL=http://auth-login-service:3000
+      - USER_MGMT_URL=http://user-management-service:3200   
     volumes:
       - ./services/api-gateway-service:/app
+      - usb-root_setup_env:/app/env  
     networks:
       - sims-network
 
@@ -49,7 +67,6 @@ services:
       - api-gateway-service
     networks:
       - sims-network
-
   
   user-management-service:
     container_name: user-management-service
@@ -64,7 +81,17 @@ services:
       - user-management_env:/app/env
     networks:
       - sims-network
-
+  user-frontend:
+    container_name: user-frontend
+    build:
+      context: ./services/user-management-service/user-frontend
+    ports:
+      - "5174:80"  # You can change host port if needed
+    depends_on:
+      - api-gateway-service
+    networks:
+      - sims-network
+  
   user-mysql:
     image: mysql:8.4
     container_name: user-mysql
