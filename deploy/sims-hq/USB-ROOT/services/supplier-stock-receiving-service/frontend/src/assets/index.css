@@ -1,28 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap');
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-@layer base {
-  html, body, #root { height: 100%; }
-  body { @apply bg-zinc-900 text-zinc-100 antialiased; }
-  input, textarea, button, select { @apply outline-none; }
-}
+/* optional app styles */
 :root { color-scheme: dark; }
-* { box-sizing: border-box; }
-body { margin: 0; font-family: Inter, system-ui, Arial, sans-serif; }
-
-.input {
-  width: 100%; padding: .6rem .75rem; border-radius: .75rem;
-  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
-  color: #e5e7eb;
-}
-.input:focus { outline: none; border-color: rgba(255,255,255,.25); }
-
-.btn {
-  padding: .5rem .9rem; border-radius: .7rem; border: 1px solid rgba(255,255,255,.15);
-  background: rgba(255,255,255,.06);
-}
-.btn:hover { background: rgba(255,255,255,.12); }
-.btn-primary { background: rgb(22 163 74); border-color: transparent; color: white; }
-.btn-primary:hover { filter: brightness(1.05); }
+body { @apply bg-zinc-900 text-zinc-100; }

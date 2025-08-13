@@ -1,7 +1,6 @@
 version: "3.9"
 
 services:
-
   supplier-backend:
     container_name: supplier-backend
     build:
@@ -11,9 +10,8 @@ services:
     restart: unless-stopped
     volumes:
       - ./services/supplier-service/supplier-backend:/app
-    networks:
-      - sims-network
-
+      - /app/node_modules
+    networks: [sims-network]
 
   setup-wizard:
     build: ./setup-wizard
@@ -21,23 +19,22 @@ services:
     ports:
       - "5050:5050"
     volumes:
-      - setup_env:/app/env     # this is okay here (as list)
-    networks:
-      - sims-network
-  
+      - setup_env:/app/env
+    networks: [sims-network]
+
   auth-login-service:
     container_name: auth-login-service
     build:
       context: ./services/auth-login-service/backend
     ports:
-      - "3000:3000"  # this is correctly a list under ports
+      - "3000:3000"
     restart: unless-stopped
     depends_on:
       - user-management-service
     volumes:
       - user-management_env:/app/env
-    networks:
-      - sims-network
+    networks: [sims-network]
+
   api-gateway-service:
     container_name: api-gateway-service
     build:
@@ -50,12 +47,11 @@ services:
     environment:
       - NODE_ENV=production
       - AUTH_SERVICE_URL=http://auth-login-service:3000
-      - USER_MGMT_URL=http://user-management-service:3200   
+      - USER_MGMT_URL=http://user-management-service:3200
     volumes:
       - ./services/api-gateway-service:/app
-      - usb-root_setup_env:/app/env  
-    networks:
-      - sims-network
+      - usb-root_setup_env:/app/env
+    networks: [sims-network]
 
   sims-frontend:
     container_name: sims-frontend
@@ -65,9 +61,8 @@ services:
       - "5173:80"
     depends_on:
       - api-gateway-service
-    networks:
-      - sims-network
-  
+    networks: [sims-network]
+
   user-management-service:
     container_name: user-management-service
     build:
@@ -79,19 +74,18 @@ services:
     restart: unless-stopped
     volumes:
       - user-management_env:/app/env
-    networks:
-      - sims-network
+    networks: [sims-network]
+
   user-frontend:
     container_name: user-frontend
     build:
       context: ./services/user-management-service/user-frontend
     ports:
-      - "5174:80"  # You can change host port if needed
+      - "5174:80"
     depends_on:
       - api-gateway-service
-    networks:
-      - sims-network
-  
+    networks: [sims-network]
+
   user-mysql:
     image: mysql:8.4
     container_name: user-mysql
@@ -103,10 +97,9 @@ services:
       MYSQL_PASSWORD: "usermanagementservice^0279003311"
     volumes:
       - user-mysql-data:/var/lib/mysql
-    networks:
-      - sims-network
     ports:
       - "3310:3306"
+    networks: [sims-network]
 
   receiving-mysql:
     image: mysql:8.4
@@ -119,9 +112,9 @@ services:
       MYSQL_PASSWORD: "receivingservice^0279003311"
     volumes:
       - receiving-mysql-data:/var/lib/mysql
-    networks: [sims-network]
     ports:
       - "3311:3306"
+    networks: [sims-network]
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -p'receivingservice^0279003311' || exit 1"]
       interval: 10s
@@ -143,6 +136,7 @@ services:
       - ./services/supplier-stock-receiving-service/backend/.env
     volumes:
       - ./services/supplier-stock-receiving-service/backend:/app
+      - /app/node_modules
     networks: [sims-network]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:3500/health >/dev/null 2>&1 || exit 1"]
@@ -155,6 +149,8 @@ services:
     build:
       context: ./services/supplier-stock-receiving-service/frontend
       dockerfile: Dockerfile
+      args:
+        VITE_API_BASE: "http://localhost:3500"   # or omit if you used .env
     ports:
       - "5175:80"
     depends_on:
@@ -162,16 +158,14 @@ services:
         condition: service_healthy
     networks: [sims-network]
 
-
 volumes:
-  setup_env:               # 👈 this part must be present and properly aligned
+  setup_env:
   usb-root_setup_env:
     external: true
   user-management_env:
-     external: true
+    external: true
   user-mysql-data:
   receiving-mysql-data:
-
 
 networks:
   sims-network:
