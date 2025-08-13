@@ -14,11 +14,5 @@ app.get('/health', (_, res) => res.json({ ok: true }));
 // mount suppliers API (Sequelize-based)
 app.use('/suppliers', require('./routes/supplier'));
 
-// mount suppliers API (already done)
-// app.use('/suppliers', require('./routes/supplier'));
-
-// mount purchase orders API
-app.use('/purchase-orders', require('./routes/purchaseOrders'));
-
 const PORT = process.env.SUPPLIER_PORT || 3220;
 app.listen(PORT, () => console.log(`supplier-backend running on :${PORT}`));
