@@ -1,68 +1,78 @@
-// models/supplier.js
 'use strict';
 
-const { Model } = require('sequelize');
-
-module.exports = (sequelize, DataTypes) => {
-  class Supplier extends Model {
-    static associate(models) {
-      // PHASE E.1: Suppliers-only – no associations
-    }
-  }
-
-  Supplier.init(
-    {
-      id: { type: DataTypes.INTEGER, autoIncrement: true, primaryKey: true },
-
-      company_name: {
-        type: DataTypes.STRING,
-        allowNull: false,
-        validate: { len: [2, 255] },
-        set(v) { if (typeof v === 'string') this.setDataValue('company_name', v.trim()); }
+/** @type {import('sequelize-cli').Migration} */
+module.exports = {
+  async up(queryInterface, Sequelize) {
+    // 1) Create table
+    await queryInterface.createTable('Suppliers', {
+      id: {
+        type: Sequelize.INTEGER,
+        autoIncrement: true,
+        primaryKey: true,
       },
-      company_type: { type: DataTypes.STRING, allowNull: true },
-      tax_id: { type: DataTypes.STRING, allowNull: true },
 
-      contact_first_name: { type: DataTypes.STRING, allowNull: true },
-      contact_last_name:  { type: DataTypes.STRING, allowNull: true },
+      // Core profile
+      company_name: { type: Sequelize.STRING, allowNull: false },
+      company_type: { type: Sequelize.STRING, allowNull: true },
+      tax_id:       { type: Sequelize.STRING, allowNull: true },
 
-      email: {
-        type: DataTypes.STRING,
-        allowNull: false,
-        unique: { msg: 'Email address already exists' },
-        validate: { isEmail: { msg: 'Must be a valid email address' } },
-        set(v) { if (typeof v === 'string') this.setDataValue('email', v.trim().toLowerCase()); }
-      },
-      phone:   { type: DataTypes.STRING, allowNull: true },
-      website: { type: DataTypes.STRING, allowNull: true, validate: { isUrl: true } },
+      // Primary contact
+      contact_first_name: { type: Sequelize.STRING, allowNull: true },
+      contact_last_name:  { type: Sequelize.STRING, allowNull: true },
 
-      street:      { type: DataTypes.STRING, allowNull: true },
-      city:        { type: DataTypes.STRING, allowNull: true },
-      state:       { type: DataTypes.STRING, allowNull: true },
-      postal_code: { type: DataTypes.STRING, allowNull: true },
-      country:     { type: DataTypes.STRING, allowNull: true },
+      // Comms
+      email:   { type: Sequelize.STRING, allowNull: false },
+      phone:   { type: Sequelize.STRING, allowNull: true },
+      website: { type: Sequelize.STRING, allowNull: true },
 
-      // removed per Asif: payment_term, payment_method, bank_name, bank_account_no
+      // Address
+      street:      { type: Sequelize.STRING, allowNull: true },
+      city:        { type: Sequelize.STRING, allowNull: true },
+      state:       { type: Sequelize.STRING, allowNull: true },
+      postal_code: { type: Sequelize.STRING, allowNull: true },
+      country:     { type: Sequelize.STRING, allowNull: true },
 
-      description: { type: DataTypes.TEXT, allowNull: true },
+      // Attachment URL/path for image stored in Docker volume
+      attachment_url: { type: Sequelize.STRING(2048), allowNull: true },
+
+      // Meta
+      description: { type: Sequelize.TEXT, allowNull: true },
       status: {
-        type: DataTypes.ENUM('active', 'inactive', 'pending'),
+        type: Sequelize.ENUM('active', 'inactive', 'pending'),
         allowNull: false,
-        defaultValue: 'active'
-      }
-    },
-    {
-      sequelize,
-      modelName: 'Supplier',
-      tableName: 'Suppliers',
-      timestamps: true,
-      indexes: [
-        { unique: true, fields: ['email'] },
-        { fields: ['company_name'] },
-        { fields: ['status'] }
-      ]
-    }
-  );
+        defaultValue: 'active',
+      },
 
-  return Supplier;
+      // Timestamps
+      createdAt: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.fn('NOW') },
+      updatedAt: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.fn('NOW') },
+    });
+
+    // 2) Indexes (match model-level indexes)
+    await queryInterface.addIndex('Suppliers', ['email'], {
+      unique: true,
+      name: 'ux_suppliers_email',
+    });
+    await queryInterface.addIndex('Suppliers', ['company_name'], {
+      name: 'ix_suppliers_company_name',
+    });
+    await queryInterface.addIndex('Suppliers', ['status'], {
+      name: 'ix_suppliers_status',
+    });
+  },
+
+  async down(queryInterface, Sequelize) {
+    // Clean up indexes first (defensive), then drop table + enum
+    await queryInterface.removeIndex('Suppliers', 'ux_suppliers_email').catch(() => {});
+    await queryInterface.removeIndex('Suppliers', 'ix_suppliers_company_name').catch(() => {});
+    await queryInterface.removeIndex('Suppliers', 'ix_suppliers_status').catch(() => {});
+
+    await queryInterface.dropTable('Suppliers');
+
+    // Some dialects (e.g., Postgres) keep ENUM types around; safely try to drop it
+    // (No-op on MySQL/SQLite)
+    if (queryInterface.sequelize.getDialect() === 'postgres') {
+      await queryInterface.sequelize.query('DROP TYPE IF EXISTS "enum_Suppliers_status";').catch(() => {});
+    }
+  },
 };
