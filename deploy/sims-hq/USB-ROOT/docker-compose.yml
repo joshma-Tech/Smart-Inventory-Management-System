@@ -46,7 +46,7 @@ services:
     depends_on:
       - auth-login-service
     environment:
-      - NODE_ENV=production
+      - NODE_ENV=development
       - AUTH_SERVICE_URL=http://auth-login-service:3000
       - USER_MGMT_URL=http://user-management-service:3200
     volumes:
@@ -105,48 +105,28 @@ services:
       - sims-network
     ports:
       - "3310:3306"
-
-  purchase-mysql:
-    image: mysql:8.4
-    container_name: purchase-mysql
-    restart: always
-    environment:
-      MYSQL_ROOT_PASSWORD: root9959853311
-      MYSQL_DATABASE: sims_purchase_order_service
-      MYSQL_USER: admin
-      MYSQL_PASSWORD: "purchaseorderservice^9959"
-    volumes:
-      - purchase-mysql-data:/var/lib/mysql
-    networks:
-      - sims-network
-    ports:
-      - "3311:3306"
-
-  purchase-backend:
-    container_name: purchase-backend
+  global-backend:
+    container_name: global-backend
     build:
-      context: ./services/purchase-order-service/purchase-backend
+      context: ./services/global-service/global-backend
     ports:
-      - "3330:3330"
-    depends_on:
-      - purchase-mysql
-    restart: unless-stopped
+      - "33031:33031"                 # maps USER_PORT
     volumes:
-      - purchase_env:/app/env
+      - global_env:/app/data           # mount your .env here
     networks:
       - sims-network
-      
-  purchase-frontend:
-    container_name: purchase-frontend
+  
+  global-frontend:
+    container_name: global-frontend
     build:
-      context: ./services/purchase-order-service/purchase-frontend
+      context: ./services/global-service/global-frontend
     ports:
-      - "5175:80"
+      - "5176:5175"
     depends_on:
-      - api-gateway-service   # keep, even if gateway not ready yet
+      - api-gateway-service
     networks:
       - sims-network
-
+  
 
 volumes:
   setup_env: # 👈 this part must be present and properly aligned

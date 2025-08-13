@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import Dashboard from './pages/dashboard';
+import Dashboard from './pages/user-dashboard';
 import Designation from './pages/designation';
 import Permissions from './pages/permissions'; // 👈 make sure filename is correct here (no 's')
 

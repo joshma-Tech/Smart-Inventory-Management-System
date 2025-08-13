@@ -16,7 +16,7 @@ const client = axios.create({
 
 // Forward Authorization header if present
 const fwd = (req) => ({
-  headers: { Authorization: req.headers.authorization || '' }
+  headers: { Authorization: req.token ? `Bearer ${req.token}` : '' }
 });
 
 // ------- USER -------

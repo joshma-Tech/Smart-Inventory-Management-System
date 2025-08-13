@@ -3,39 +3,50 @@ import { useState } from 'react';
 function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [message, setMessage] = useState('');
-  const [isSuccess, setIsSuccess] = useState(null); // new state
+  const [message, setMessage]   = useState('');
+  const [isSuccess, setIsSuccess] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  // No envs: derive everything from the current host
+  const HOST      = window.location.hostname;          // localhost or your LAN IP
+  const LOGIN_URL = '/api/login';                      // Nginx/Vite proxy to gateway
+  const GLOBAL    = `http://${HOST}:5176`;             // global-frontend
 
   const handleLogin = async () => {
+    if (isLoading) return;
+    setIsLoading(true);
+    setMessage('');
+    setIsSuccess(null);
+
     try {
-      const res = await fetch('/api/login', {
+      const res = await fetch(LOGIN_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include', // <- sets HttpOnly cookie
         body: JSON.stringify({ username, password }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (res.ok) {
-        setMessage(`🎉 Welcome ${data.username || username}! Login successful.`);
+        setMessage(`🎉 Welcome ${data.username || username}!`);
         setIsSuccess(true);
-
-        if (data.token) {
-          localStorage.setItem('token', data.token);
-        }
+        setTimeout(() => window.location.assign(GLOBAL), 150);
       } else {
-        setMessage(`❌ Login failed: ${data.message || 'Invalid credentials'}`);
+        setMessage(`❌ ${data.error || data.message || 'Invalid credentials'}`);
         setIsSuccess(false);
       }
-    } catch (error) {
-      console.error('Login Failed:', error);
+    } catch (e) {
+      console.error(e);
       setMessage('🚨 Server error. Please try again later.');
       setIsSuccess(false);
+    } finally {
+      setIsLoading(false);
     }
   };
 
   return (
-    <div style={{ padding: '20px', fontFamily: 'Arial' }}>
+    <div style={{ padding: 20, fontFamily: 'Arial' }}>
       <h2>Login</h2>
 
       <input
@@ -43,7 +54,7 @@ function LoginPage() {
         placeholder="Username"
         value={username}
         onChange={(e) => setUsername(e.target.value)}
-        style={{ padding: '8px', marginBottom: '10px' }}
+        style={{ padding: 8, marginBottom: 10 }}
       /><br />
 
       <input
@@ -51,15 +62,20 @@ function LoginPage() {
         placeholder="Password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        style={{ padding: '8px', marginBottom: '10px' }}
+        style={{ padding: 8, marginBottom: 10 }}
       /><br />
 
-      <button onClick={handleLogin} style={{ padding: '8px 16px' }}>
-        Login
+      <button
+        type="button"
+        onClick={handleLogin}
+        disabled={isLoading}
+        style={{ padding: '8px 16px', opacity: isLoading ? 0.6 : 1 }}
+      >
+        {isLoading ? 'Logging in…' : 'Login'}
       </button>
 
       {message && (
-        <p style={{ marginTop: '20px', fontWeight: 'bold', color: isSuccess ? 'green' : 'red' }}>
+        <p style={{ marginTop: 20, fontWeight: 'bold', color: isSuccess ? 'green' : 'red' }}>
           {message}
         </p>
       )}
