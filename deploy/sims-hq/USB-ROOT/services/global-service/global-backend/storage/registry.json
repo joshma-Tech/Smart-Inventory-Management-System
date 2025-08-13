@@ -1,0 +1,26 @@
+[
+  {
+    "name": "user-management",
+    "displayName": "User Management",
+    "description": "Manage users, designations, and permissions",
+    "icon": "users",
+    "version": "1.0.0",
+    "routes": [
+      {
+        "path": "/users",
+        "component": "UsersPage",
+        "permissions": ["user.view"]
+      },
+      {
+        "path": "/designations",
+        "component": "DesignationsPage",
+        "permissions": ["designation.view"]
+      },
+      {
+        "path": "/permissions",
+        "component": "PermissionsPage",
+        "permissions": ["permission.view"]
+      }
+    ]
+  }
+]

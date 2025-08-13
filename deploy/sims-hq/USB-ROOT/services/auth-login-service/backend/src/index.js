@@ -67,18 +67,25 @@ app.post('/login', async (req, res) => {
 
     const user = rows[0];
 
-    // ✅ Fetch permissions from Designation table via joins
-    const [perms] = await pool.query(
-      `SELECT p.name FROM DesignationPermissions dp
-       JOIN Permissions p ON dp.permissionId = p.id
-       WHERE dp.designationId = (
-         SELECT designationId FROM Users WHERE username = ?
-       )`,
-      [username]
-    );
+  // ✅ Fetch permissions: designation + user-specific
+const [perms] = await pool.query(
+  `
+  SELECT p.name
+  FROM DesignationPermissions dp
+  JOIN Permissions p ON dp.permissionId = p.id
+  WHERE dp.designationId = (SELECT designationId FROM Users WHERE username = ?)
 
-    const userPermissions = perms.map(p => p.name);
+  UNION
 
+  SELECT p.name
+  FROM UserPermissions up
+  JOIN Permissions p ON up.permissionId = p.id
+  WHERE up.userId = (SELECT id FROM Users WHERE username = ?)
+  `,
+  [username, username]
+);
+
+const userPermissions = perms.map(p => p.name);
     const token = jwt.sign(
       {
         sub: username,

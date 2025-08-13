@@ -34,7 +34,7 @@ services:
     depends_on:
       - auth-login-service
     environment:
-      - NODE_ENV=production
+      - NODE_ENV=development
       - AUTH_SERVICE_URL=http://auth-login-service:3000
       - USER_MGMT_URL=http://user-management-service:3200   
     volumes:
@@ -94,7 +94,28 @@ services:
       - sims-network
     ports:
       - "3310:3306"
-
+  global-backend:
+    container_name: global-backend
+    build:
+      context: ./services/global-service/global-backend
+    ports:
+      - "33031:33031"                 # maps USER_PORT
+    volumes:
+      - global_env:/app/data           # mount your .env here
+    networks:
+      - sims-network
+  
+  global-frontend:
+    container_name: global-frontend
+    build:
+      context: ./services/global-service/global-frontend
+    ports:
+      - "5176:5175"
+    depends_on:
+      - api-gateway-service
+    networks:
+      - sims-network
+  
 
 volumes:
   setup_env:               # 👈 this part must be present and properly aligned
@@ -103,6 +124,8 @@ volumes:
   user-management_env:
      external: true
   user-mysql-data:
+  global_env:
+     external: true
 
 
 networks:
