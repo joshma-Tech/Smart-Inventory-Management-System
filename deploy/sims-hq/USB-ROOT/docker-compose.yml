@@ -135,6 +135,18 @@ services:
       - purchase_env:/app/env
     networks:
       - sims-network
+      
+  purchase-frontend:
+    container_name: purchase-frontend
+    build:
+      context: ./services/purchase-order-service/purchase-frontend
+    ports:
+      - "5175:80"
+    depends_on:
+      - api-gateway-service   # keep, even if gateway not ready yet
+    networks:
+      - sims-network
+
 
 volumes:
   setup_env: # 👈 this part must be present and properly aligned

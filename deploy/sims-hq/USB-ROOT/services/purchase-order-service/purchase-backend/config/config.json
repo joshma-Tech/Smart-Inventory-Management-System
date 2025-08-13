@@ -1,9 +1,9 @@
 {
   "development": {
-    "username": "root",
-    "password": null,
-    "database": "database_development",
-    "host": "127.0.0.1",
+    "username": "admin",
+    "password": "purchaseorderservice^9959",
+    "database": "sims_purchase_order_service",
+    "host": "purchase-mysql",
     "dialect": "mysql"
   },
   "test": {
