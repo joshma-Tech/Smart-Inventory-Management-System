@@ -4,6 +4,7 @@ import cors from 'cors';
 import authRoutes from './routes/auth.routes.js';
 import userBackendRoutes from './routes/user.backend.routes.js';
 import logger from './middleware/logger.js';
+import supplierBackendRoutes from './routes/supplier.backend.routes.js';
 
 dotenv.config();
 console.log(`🔐 JWT_SECRET loaded: ${process.env.JWT_SECRET ? '✅' : '❌ Missing!'}`);
@@ -16,6 +17,7 @@ app.use(logger);
 
 app.use('/login', authRoutes); // public
 app.use('/usermanagement', userBackendRoutes); // protected
+app.use('/supplier', supplierBackendRoutes);
 
 // 404 handler
 app.use((req, res) => {

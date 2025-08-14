@@ -12,7 +12,7 @@ app.use(express.json());
 app.get('/health', (_, res) => res.json({ ok: true }));
 
 // mount suppliers API (Sequelize-based)
-app.use('/suppliers', require('./routes/supplier'));
+app.use('/suppliers', require('./routes/supplier.routes'));
 
 const PORT = process.env.SUPPLIER_PORT || 3220;
 app.listen(PORT, () => console.log(`supplier-backend running on :${PORT}`));
