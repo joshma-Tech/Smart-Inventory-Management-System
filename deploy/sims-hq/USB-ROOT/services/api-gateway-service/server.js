@@ -9,6 +9,7 @@ import userBackendRoutes from './routes/user.backend.routes.js';
 import globalBackendRoutes from './routes/global.backend.routes.js';
 import purchaseRoutes from './routes/purchase.backend.routes.js';
 import logger from './middleware/logger.js';
+import supplierBackendRoutes from './routes/supplier.backend.routes.js';
 
 dotenv.config({ path: '/app/env/.env' });
 console.log(`🔐 JWT_SECRET: ${process.env.JWT_SECRET ? '✅' : '❌ Missing'}`);

@@ -1,15 +1,35 @@
 version: "3.9"
 
 services:
+
+  #Supplier-backend
   supplier-backend:
     container_name: supplier-backend
     build:
       context: ./services/supplier-service/supplier-backend
+      dockerfile: Dockerfile
     ports:
-      - "3307:3000"
+      - "3220:3220"  # Match .env SUPPLIER_PORT and EXPOSE in Dockerfile
     restart: unless-stopped
+    depends_on:
+      - supplier-mysql
     volumes:
       - ./services/supplier-service/supplier-backend:/app
+      - supplier_env:/app/env
+    networks:
+      - sims-network
+  
+  #Supplier-frontend
+    supplier-frontend:
+    build: ./services/supplier-service/supplier-frontend
+    container_name: supplier-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      - PORT=5173
+      - NODE_ENV=production
+    depends_on:
+      - api-gateway-service
     networks:
       - sims-network
 
@@ -171,6 +191,23 @@ services:
       - sims-network
   
 
+  supplier-mysql:
+    image: mysql:8.4
+    container_name: supplier-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root5533155
+      MYSQL_DATABASE: sims_supplier_service
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: "supplierservice^5533155"
+    volumes:
+      - supplier-mysql-data:/var/lib/mysql
+    networks:
+      - sims-network
+    ports:
+      - "3316:3306"
+
+
 volumes:
   setup_env: # 👈 this part must be present and properly aligned
   usb-root_setup_env:
@@ -181,7 +218,10 @@ volumes:
   purchase-mysql-data:
   purchase_env:
     external: true
-  global_env: {} 
+  global_env: {}   supplier-mysql-data:
+  supplier_env:               # 👈 Make sure this is included!
+    external: true
+
 
 networks:
   sims-network:

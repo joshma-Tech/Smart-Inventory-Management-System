@@ -1,8 +1,24 @@
-FROM node:20
+# Dockerfile
+
+FROM node:20-alpine
+
+# Set working directory inside container
 WORKDIR /app
+
+# Copy dependency files
 COPY package*.json ./
+
+# Install app dependencies
 RUN npm install
-COPY src ./src
-COPY .env .env
-EXPOSE 3000
-CMD ["node", "src/index.js"]
+
+# Copy the rest of the app
+COPY . .
+
+# Make entrypoint script executable
+RUN chmod +x docker-entrypoint.sh
+
+# Expose the port defined in .env (3220)
+EXPOSE 3220
+
+# Use custom entrypoint script
+ENTRYPOINT ["./docker-entrypoint.sh"]
