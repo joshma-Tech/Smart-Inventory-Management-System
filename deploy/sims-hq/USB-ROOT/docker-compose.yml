@@ -1,22 +1,34 @@
 version: "3.9"
 
 services:
+  supplier-backend:
+    container_name: supplier-backend
+    build:
+      context: ./services/supplier-service/supplier-backend
+    ports:
+      - "3307:3000"
+    restart: unless-stopped
+    volumes:
+      - ./services/supplier-service/supplier-backend:/app
+    networks:
+      - sims-network
+
   setup-wizard:
     build: ./setup-wizard
     container_name: setup-wizard
     ports:
       - "5050:5050"
     volumes:
-      - setup_env:/app/env     # this is okay here (as list)
+      - setup_env:/app/env # this is okay here (as list)
     networks:
       - sims-network
-  
+
   auth-login-service:
     container_name: auth-login-service
     build:
       context: ./services/auth-login-service/backend
     ports:
-      - "3000:3000"  # this is correctly a list under ports
+      - "3000:3000" # this is correctly a list under ports
     restart: unless-stopped
     depends_on:
       - user-management-service
@@ -33,13 +45,56 @@ services:
     restart: unless-stopped
     depends_on:
       - auth-login-service
+      - user-management-service
+      - purchase-backend
     environment:
       - NODE_ENV=development
       - AUTH_SERVICE_URL=http://auth-login-service:3000
-      - USER_MGMT_URL=http://user-management-service:3200   
+      - USER_MGMT_URL=http://user-management-service:3200
+      - PURCHASE_URL=http://purchase-backend:3330
     volumes:
       - ./services/api-gateway-service:/app
-      - usb-root_setup_env:/app/env  
+      - usb-root_setup_env:/app/env
+    networks:
+      - sims-network
+
+  purchase-mysql:
+    image: mysql:8.4
+    container_name: purchase-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root9959853311
+      MYSQL_DATABASE: sims_purchase_order_service
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: "purchaseorderservice^9959"
+    ports:
+      - "3311:3306"
+    volumes:
+      - purchase-mysql-data:/var/lib/mysql
+    networks:
+      - sims-network
+
+
+  purchase-backend:
+    build:
+      context: ./services/purchase-order-service/purchase-backend
+    ports:
+      - "3330:3330"
+    depends_on:
+      - purchase-mysql
+    restart: unless-stopped
+    volumes:
+      - purchase_env:/app/env
+    networks:
+      - sims-network
+
+  purchase-frontend:
+    build:
+      context: ./services/purchase-order-service/purchase-frontend
+    ports:
+      - "5175:80"
+    depends_on:
+      - api-gateway-service
     networks:
       - sims-network
 
@@ -54,7 +109,6 @@ services:
     networks:
       - sims-network
 
-  
   user-management-service:
     container_name: user-management-service
     build:
@@ -73,12 +127,12 @@ services:
     build:
       context: ./services/user-management-service/user-frontend
     ports:
-      - "5174:80"  # You can change host port if needed
+      - "5174:80" # You can change host port if needed
     depends_on:
       - api-gateway-service
     networks:
       - sims-network
-  
+
   user-mysql:
     image: mysql:8.4
     container_name: user-mysql
@@ -118,15 +172,16 @@ services:
   
 
 volumes:
-  setup_env:               # 👈 this part must be present and properly aligned
+  setup_env: # 👈 this part must be present and properly aligned
   usb-root_setup_env:
     external: true
   user-management_env:
-     external: true
+    external: true
   user-mysql-data:
-  global_env:
-     external: true
-
+  purchase-mysql-data:
+  purchase_env:
+    external: true
+  global_env: {} 
 
 networks:
   sims-network:

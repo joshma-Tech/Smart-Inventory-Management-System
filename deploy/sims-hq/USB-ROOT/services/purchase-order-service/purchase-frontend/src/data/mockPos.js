@@ -1,0 +1,36 @@
+export const mockPOs = [
+    {
+      id: "PO-2025-0001",
+      supplierName: "Acme Supplies Ltd",
+      contact: "maria@acme.com",
+      status: "Pending",
+      total: 1520.75,
+      currency: "NZD",
+      createdAt: "2025-08-05T09:12:00Z",
+      expectedDate: "2025-08-15",
+      submittedBy: "Jeri Camacho",
+    },
+    {
+      id: "PO-2025-0002",
+      supplierName: "Global Paper Co",
+      contact: "ops@globalpaper.co",
+      status: "Approved",
+      total: 9870.00,
+      currency: "NZD",
+      createdAt: "2025-08-07T14:32:00Z",
+      expectedDate: "2025-08-20",
+      submittedBy: "Asif Ahmed",
+    },
+    {
+      id: "PO-2025-0003",
+      supplierName: "TechParts NZ",
+      contact: "sales@techparts.nz",
+      status: "Received",
+      total: 420.99,
+      currency: "NZD",
+      createdAt: "2025-08-09T08:00:00Z",
+      expectedDate: "2025-08-18",
+      submittedBy: "Jeri Camacho",
+    },
+  ];
+  
