@@ -26,7 +26,7 @@ export default function ListPage() {
                 <Td>{r.supplier_id}</Td>
                 <Td>{r.product_id}</Td>
                 <Td>{r.batch_no}</Td>
-                <Td>{r.expiry_date}</Td>
+                <Td>{r.expiry_date?.slice(0, 10)}</Td>
                 <Td className="text-right">{r.quantity}</Td>
                 <Td><Link className="text-blue-400 hover:underline" to={`/receiving/${r.id}`}>View</Link></Td>
               </tr>

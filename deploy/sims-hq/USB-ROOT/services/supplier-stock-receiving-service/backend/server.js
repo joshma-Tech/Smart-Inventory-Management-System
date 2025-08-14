@@ -1,8 +1,11 @@
+// server.js
+
 import express from "express";
 import cors from "cors";
-import pool from "./config/db.js";                // uses env vars
+import pool from "./config/db.js"; // uses env vars
 import receivingRoutes from "./routes/receiving.routes.js";
 import { errorHandler } from "./middlewares/errorHandler.js";
+import { bootstrap } from "./models/bootstrap.js"; // ✅ ES module import
 
 const app = express();
 
@@ -15,23 +18,26 @@ app.get("/health", (_req, res) => res.status(200).send("ok"));
 // --- list recent receipts (used by History page) ---
 app.get("/api/receipts", async (_req, res, next) => {
   try {
-    const [rows] = await pool.query(
-      `SELECT id,
-              purchase_order_id AS po,
-              supplier_id       AS supplier,
-              product_id        AS product,
-              batch_no          AS batch,
-              expiry_date       AS expiry,
-              quantity          AS qty,
-              received_date     AS date
-       FROM received_stock
-       ORDER BY received_date DESC`
-    );
+    const [rows] = await pool.query(`
+      SELECT id,
+             purchase_order_id,
+             supplier_id,
+             product_id,
+             batch_no,
+             expiry_date,
+             quantity,
+             received_date
+      FROM received_stock
+      ORDER BY received_date DESC
+    `);
     res.json({ data: rows, total: rows.length });
   } catch (err) {
     next(err);
   }
 });
+
+// ✅ Create table if needed (top-level await is allowed in ES modules)
+await bootstrap();
 
 // --- main API (POST /api/receive-stock, etc.) ---
 app.use("/api", receivingRoutes);

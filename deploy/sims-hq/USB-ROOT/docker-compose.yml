@@ -33,6 +33,8 @@ services:
       - user-management-service
     volumes:
       - user-management_env:/app/env
+    env_file:
+      - ./services/auth-login-service/backend/.env
     networks: [sims-network]
 
   api-gateway-service:
@@ -50,7 +52,6 @@ services:
       - USER_MGMT_URL=http://user-management-service:3200
     volumes:
       - ./services/api-gateway-service:/app
-      - usb-root_setup_env:/app/env
     networks: [sims-network]
 
   sims-frontend:
@@ -74,6 +75,8 @@ services:
     restart: unless-stopped
     volumes:
       - user-management_env:/app/env
+    env_file:
+      - ./services/user-management-service/user-backend/.env
     networks: [sims-network]
 
   user-frontend:
@@ -150,12 +153,11 @@ services:
       context: ./services/supplier-stock-receiving-service/frontend
       dockerfile: Dockerfile
       args:
-        VITE_API_BASE: "http://localhost:3500"   # or omit if you used .env
+        VITE_API_BASE: "http://localhost:3500"
     ports:
       - "5175:80"
     depends_on:
-      supplier-stock-receiving-backend:
-        condition: service_healthy
+    - supplier-stock-receiving-backend
     networks: [sims-network]
 
 volumes:

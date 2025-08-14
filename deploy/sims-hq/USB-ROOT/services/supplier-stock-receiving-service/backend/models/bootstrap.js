@@ -1,7 +1,9 @@
-// creates table if it doesn't exist
-const pool = require("../config/db");
+// models/bootstrap.js
 
-module.exports = async function bootstrap() {
+import pool from "../config/db.js";
+
+// Use ES module export
+export async function bootstrap() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS received_stock (
       id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -15,4 +17,6 @@ module.exports = async function bootstrap() {
       received_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )
   `);
-};
+
+  console.log("✅ Table 'received_stock' created or already exists.");
+}
