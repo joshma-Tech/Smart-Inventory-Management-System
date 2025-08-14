@@ -20,7 +20,7 @@ services:
       - sims-network
   
   #Supplier-frontend
-    supplier-frontend:
+  supplier-frontend:
     build: ./services/supplier-service/supplier-frontend
     container_name: supplier-frontend
     ports:
@@ -218,7 +218,8 @@ volumes:
   purchase-mysql-data:
   purchase_env:
     external: true
-  global_env: {}   supplier-mysql-data:
+  global_env: {}   
+  supplier-mysql-data:
   supplier_env:               # 👈 Make sure this is included!
     external: true
 
