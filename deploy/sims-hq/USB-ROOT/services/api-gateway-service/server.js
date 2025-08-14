@@ -1,3 +1,4 @@
+// services/api-gateway-service/server.js
 import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
@@ -25,11 +26,8 @@ const ORIGINS = new Set([
 ]);
 
 app.use(cors({
-  origin: (origin, cb) => {
-    // allow no-origin (curl, same-origin) and any whitelisted origin
-    if (!origin || ORIGINS.has(origin)) return cb(null, true);
-    return cb(null, false);
-  },
+  // allow no-origin (curl/same-origin) and any whitelisted origin
+  origin: (origin, cb) => (!origin || ORIGINS.has(origin)) ? cb(null, true) : cb(null, false),
   credentials: true,
 }));
 
@@ -37,10 +35,41 @@ app.use(express.json());
 app.use(cookieParser());
 app.use(logger);
 
+// --- CSRF baseline: allow writes only from our own UIs ---
+const ALLOWED_ORIGINS = new Set([
+  'http://localhost:5173',
+  'http://localhost:5174',
+  'http://localhost:5176',
+  `http://${LAN}:5173`,
+  `http://${LAN}:5174`,
+  `http://${LAN}:5176`,
+]);
+
+app.use((req, res, next) => {
+  // Only protect state-changing requests (preflights are handled by cors)
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+
+  const origin = req.headers.origin || '';
+  const referer = req.headers.referer || '';
+
+  // ✅ Non-browser clients (no Origin/Referer) — allow (Postman/curl/server-to-server)
+  if (!origin && !referer) return next();
+
+  // Normalize to scheme://host:port
+  const base = (origin || referer).split('/').slice(0, 3).join('/');
+
+  if (ALLOWED_ORIGINS.has(base)) return next();
+
+  return res.status(403).json({ error: 'Blocked by CSRF origin check' });
+});
+// --- end CSRF check ---
+
+// Routes
 app.use('/login', authRoutes);          // public
 app.use('/usermanagement', userBackendRoutes);
 app.use('/global', globalBackendRoutes);
 
+// 404 + error handlers
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
 app.use((err, req, res, next) => {
   console.error('❌ Server Error:', err);

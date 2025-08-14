@@ -1,97 +1,38 @@
-// Final API file – All calls go through API Gateway inside Docker
-const API_BASE_URL = 'http://api-gateway-service:40001/api';
+// src/api/api.js
+// Browser calls this container at /api; NGINX forwards to the gateway.
+const API_BASE = '/api';
 
-// ----------- USERS -----------
-export async function fetchUsers() {
-  const res = await fetch(`${API_BASE_URL}/user/list`);
-  if (!res.ok) throw new Error('Failed to fetch users');
-  return res.json();
-}
-
-export async function createUser(data) {
-  const res = await fetch(`${API_BASE_URL}/user/create`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
+async function req(path, opts = {}) {
+  const hasBody = opts.body !== undefined && !(opts.body instanceof FormData);
+  const res = await fetch(`${API_BASE}${path}`, {
+    credentials: 'include',
+    headers: {
+      ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+      ...(opts.headers || {}),
+    },
+    ...opts,
   });
-  if (!res.ok) throw new Error('Failed to create user');
-  return res.json();
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(text || `Request failed: ${res.status}`);
+  }
+  const ct = res.headers.get('content-type') || '';
+  return ct.includes('application/json') ? res.json() : null;
 }
 
-export async function updateUser(id, data) {
-  const res = await fetch(`${API_BASE_URL}/user/update/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw new Error('Failed to update user');
-  return res.json();
-}
+// USERS
+export const fetchUsers  = () => req('/user/list');
+export const createUser  = (data) => req('/user/create', { method: 'POST', body: JSON.stringify(data) });
+export const updateUser  = (id, data) => req(`/user/update/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+export const deleteUser  = (id) => req(`/user/delete/${id}`, { method: 'DELETE' });
 
-export async function deleteUser(id) {
-  const res = await fetch(`${API_BASE_URL}/user/delete/${id}`, {
-    method: 'DELETE',
-  });
-  if (!res.ok) throw new Error('Failed to delete user');
-  return res.json();
-}
+// DESIGNATIONS
+export const createDesignation  = (data) => req('/designation/create', { method: 'POST', body: JSON.stringify(data) });
+export const fetchDesignations  = () => req('/designation/list');
+export const updateDesignation  = (id, data) => req(`/designation/update/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+export const disableDesignation = (id, data = {}) => req(`/designation/disable/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 
-// ----------- DESIGNATIONS -----------
-export async function createDesignation(data) {
-  const res = await fetch(`${API_BASE_URL}/designation/create`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw new Error('Failed to create designation');
-  return res.json();
-}
-
-export async function fetchDesignations() {
-  const res = await fetch(`${API_BASE_URL}/designation/list`);
-  if (!res.ok) throw new Error('Failed to fetch designations');
-  return res.json();
-}
-
-export async function updateDesignation(id, data) {
-  const res = await fetch(`${API_BASE_URL}/designation/update/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw new Error('Failed to update designation');
-  return res.json();
-}
-
-export async function disableDesignation(id, data) {
-  const res = await fetch(`${API_BASE_URL}/designation/disable/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw new Error('Failed to disable designation');
-  return res.json();
-}
-
-// ----------- PERMISSIONS -----------
-export async function fetchAllPermissions() {
-  const res = await fetch(`${API_BASE_URL}/permission/all`);
-  if (!res.ok) throw new Error('Failed to fetch permissions');
-  return res.json();
-}
-
-export async function assignPermission(data) {
-  const res = await fetch(`${API_BASE_URL}/permission/assign`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw new Error('Failed to assign permission');
-  return res.json();
-}
-
-export async function fetchPermissionsByDesignation(id) {
-  const res = await fetch(`${API_BASE_URL}/permission/designation/${id}`);
-  if (!res.ok) throw new Error('Failed to fetch permissions for designation');
-  return res.json();
-}
+// PERMISSIONS
+export const fetchAllPermissions            = () => req('/permission/all');
+export const assignPermission               = (data) => req('/permission/assign', { method: 'POST', body: JSON.stringify(data) });
+export const fetchPermissionsByDesignation  = (id) => req(`/permission/designation/${id}`);
