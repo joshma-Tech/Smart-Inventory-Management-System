@@ -207,6 +207,39 @@ services:
     ports:
       - "3316:3306"
 
+  product-mysql:
+    image: mysql:8.4
+    container_name: product-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root9959853311
+      MYSQL_DATABASE: sims_product_service
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: "productservice^0279003311"
+    volumes:
+      - product-mysql-data:/var/lib/mysql
+    networks:
+      - sims-network
+    ports:
+      - "3366:3306"   # Host port 3311, container MySQL port 3306
+
+
+  product-service:
+    container_name: product-service
+    build:
+      context: ./services/product-service
+    ports:
+      - "3001:3001"
+    restart: unless-stopped
+    depends_on:
+      - product-mysql
+    volumes:
+      - product-service_env:/app/env           # holds /app/env/.env
+    networks:
+      - sims-network
+
+
+
 
 volumes:
   setup_env: # 👈 this part must be present and properly aligned
