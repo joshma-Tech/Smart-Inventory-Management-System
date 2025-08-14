@@ -1,0 +1,17 @@
+# build + run in one image (simple)
+FROM node:20-alpine
+WORKDIR /app
+
+# deps
+COPY package*.json ./
+RUN npm ci
+
+# source
+COPY . .
+
+# build static
+RUN npm run build
+
+# run small express server
+EXPOSE 5173
+CMD ["node", "server.js"]

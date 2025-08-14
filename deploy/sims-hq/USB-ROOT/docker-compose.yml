@@ -2,6 +2,7 @@ version: "3.9"
 
 services:
 
+  #Supplier-backend
   supplier-backend:
     container_name: supplier-backend
     build:
@@ -15,6 +16,20 @@ services:
     volumes:
       - ./services/supplier-service/supplier-backend:/app
       - supplier_env:/app/env
+    networks:
+      - sims-network
+  
+  #Supplier-frontend
+    supplier-frontend:
+    build: ./services/supplier-service/supplier-frontend
+    container_name: supplier-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      - PORT=5173
+      - NODE_ENV=production
+    depends_on:
+      - api-gateway-service
     networks:
       - sims-network
 
