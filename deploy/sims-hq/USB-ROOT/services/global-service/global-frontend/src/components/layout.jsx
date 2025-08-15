@@ -9,9 +9,7 @@ export default function Layout({ appName, menu, user, company, notifications }) 
 
   const onLogout = async () => {
     try {
-      const proto = window.location.protocol;
-      const host  = window.location.hostname;
-      await fetch(`${proto}//${host}:40001/login/logout`, { method: 'POST', credentials: 'include' });
+         await fetch('/api/logout', { method: 'POST', credentials: 'include' });
     } finally {
       window.location.assign(`${window.location.protocol}//${window.location.hostname}:5173`);
     }

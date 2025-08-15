@@ -1,3 +1,4 @@
+// src/App.jsx
 import { useEffect, useState, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import client from './api/client.js';
@@ -8,6 +9,9 @@ import Permissions from './pages/permissions.jsx';
 import Users from './pages/users.jsx';
 import './index.css';
 
+// ⬇️ load from supplier MF remote
+const Suppliers = lazy(() => import('supplier_app/SuppliersPage'));
+
 export default function App() {
   const [settings, setSettings] = useState(null);
   const [menu, setMenu] = useState([]);
@@ -16,24 +20,35 @@ export default function App() {
     (async () => {
       try {
         const [s, m] = await Promise.all([
-          client.get('/global/settings'),   // expects { appName, company:{name,logoUrl}, user:{name}, notifications }
-          client.get('/global/menu'),       // array
+          client.get('/global/settings'),
+          client.get('/global/menu'),
         ]);
         setSettings(s.data);
-        setMenu((m.data && m.data.length) ? m.data : [
-          { label: 'Dashboard', route: '/dashboard' },
-          {
-            label: 'User Management',
-            children: [
-              { label: 'Users', route: '/users' },
-              { label: 'Designation Management', route: '/designations' },
-              { label: 'Permissions', route: '/permissions' },
-            ],
-          },
-        ]);
+        // If backend returns a menu, use it; otherwise our fallback below
+        if (Array.isArray(m.data) && m.data.length) {
+          setMenu(m.data);
+        } else {
+          setMenu([
+            { label: 'Dashboard', route: '/dashboard' },
+            {
+              label: 'User Management',
+              children: [
+                { label: 'Users', route: '/users' },
+                { label: 'Designation Management', route: '/designations' },
+                { label: 'Permissions', route: '/permissions' },
+              ],
+            },
+            // 👇 NEW
+            {
+              label: 'Supplier',
+              children: [
+                { label: 'Suppliers', route: '/suppliers' },
+              ],
+            },
+          ]);
+        }
       } catch (e) {
         console.error('load error', e);
-        // very safe defaults if backend is down
         setSettings({ appName: 'Global Backend', company: { name:'MyCo' }, user: { name:'User'} });
         setMenu([
           { label: 'Dashboard', route: '/dashboard' },
@@ -44,6 +59,11 @@ export default function App() {
               { label: 'Designation Management', route: '/designations' },
               { label: 'Permissions', route: '/permissions' },
             ],
+          },
+          // 👇 NEW fallback
+          {
+            label: 'Supplier',
+            children: [{ label: 'Suppliers', route: '/suppliers' }],
           },
         ]);
       }
@@ -71,6 +91,17 @@ export default function App() {
           <Route path="/users" element={<Users />} />
           <Route path="/designations" element={<Designations />} />
           <Route path="/permissions" element={<Permissions />} />
+
+          {/* 👇 Supplier route via remote */}
+          <Route
+            path="/suppliers"
+            element={
+              <Suspense fallback={<div className="p-4">Loading suppliers…</div>}>
+                <Suppliers />
+              </Suspense>
+            }
+          />
+
           <Route path="*" element={<div className="p-4">Not found</div>} />
         </Route>
       </Routes>

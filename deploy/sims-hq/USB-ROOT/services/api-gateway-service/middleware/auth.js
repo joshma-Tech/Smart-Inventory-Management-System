@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 dotenv.config({ path: '/app/env/.env' }); // <- unify path
 
 export const verifyToken = (req, res, next) => {
-  let token = req.cookies?.jwt;
+  let token = req.cookies?.jwt || req.cookies?.token;
   if (!token) {
     const h = req.headers.authorization || '';
     if (h.startsWith('Bearer ')) token = h.slice(7);

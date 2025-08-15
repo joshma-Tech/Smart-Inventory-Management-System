@@ -5,10 +5,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api': {
-        target: 'http://localhost:40001',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
+      '/auth': {
+        target: 'http://localhost:40001', // API Gateway
+        changeOrigin: true,               // keep cookies working in dev
+        // ❌ remove rewrite
       },
     },
   },

@@ -14,7 +14,6 @@ services:
     depends_on:
       - supplier-mysql
     volumes:
-      - ./services/supplier-service/supplier-backend:/app
       - supplier_env:/app/env
     networks:
       - sims-network
@@ -24,10 +23,7 @@ services:
     build: ./services/supplier-service/supplier-frontend
     container_name: supplier-frontend
     ports:
-      - "5173:5173"
-    environment:
-      - PORT=5173
-      - NODE_ENV=production
+      - "5177:80"
     depends_on:
       - api-gateway-service
     networks:
@@ -142,6 +138,7 @@ services:
       - user-management_env:/app/env
     networks:
       - sims-network
+      
   user-frontend:
     container_name: user-frontend
     build:
@@ -173,9 +170,9 @@ services:
     build:
       context: ./services/global-service/global-backend
     ports:
-      - "33031:33031"                 # maps USER_PORT
+      - "33031:33031"                 
     volumes:
-      - global_env:/app/data           # mount your .env here
+      - global_env:/app/data         
     networks:
       - sims-network
   
@@ -184,9 +181,11 @@ services:
     build:
       context: ./services/global-service/global-frontend
     ports:
-      - "5176:5175"
+      - "5176:80"
     depends_on:
       - api-gateway-service
+      - user-frontend
+      - supplier-frontend
     networks:
       - sims-network
   
@@ -221,9 +220,7 @@ services:
     networks:
       - sims-network
     ports:
-      - "3366:3306"   # Host port 3311, container MySQL port 3306
-
-
+      - "3366:3306"  
   product-service:
     container_name: product-service
     build:
@@ -238,23 +235,27 @@ services:
     networks:
       - sims-network
 
-
-
-
+#env voulume folders
 volumes:
-  setup_env: # 👈 this part must be present and properly aligned
+  setup_env: 
   usb-root_setup_env:
     external: true
   user-management_env:
     external: true
-  user-mysql-data:
-  purchase-mysql-data:
+  product-service_env:
+    external: true   
   purchase_env:
     external: true
   global_env: {}   
-  supplier-mysql-data:
-  supplier_env:               # 👈 Make sure this is included!
+
+  supplier_env:               
     external: true
+ 
+ #database voulme folders
+  user-mysql-data:
+  product-mysql-data:
+  purchase-mysql-data:
+  supplier-mysql-data:
 
 
 networks:

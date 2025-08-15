@@ -24,15 +24,17 @@ const ORIGINS = new Set([
   'http://localhost:5174',
   'http://localhost:5175',
   'http://localhost:5176',
+  'http://localhost:5177',
   `http://${LAN}:5173`,
   `http://${LAN}:5174`,
   `http://${LAN}:5175`,
   `http://${LAN}:5176`,
+  `http://${LAN}:5177`,
 ]);
 
 app.use(cors({
   // allow no-origin (curl/same-origin) and any whitelisted origin
-  origin: (origin, cb) => (!origin || ORIGINS.has(origin)) ? cb(null, true) : cb(null, false),
+  
   origin: (origin, cb) => {
     if (!origin || ORIGINS.has(origin)) return cb(null, true);
     return cb(null, false);
@@ -49,9 +51,11 @@ const ALLOWED_ORIGINS = new Set([
   'http://localhost:5173',
   'http://localhost:5174',
   'http://localhost:5176',
+  'http://localhost:5177',
   `http://${LAN}:5173`,
   `http://${LAN}:5174`,
   `http://${LAN}:5176`,
+  `http://${LAN}:5177`,
 ]);
 
 app.use((req, res, next) => {
@@ -73,16 +77,15 @@ app.use((req, res, next) => {
 });
 // --- end CSRF check ---
 
-// Routes
-app.use('/login', authRoutes);          // public
+
 // Health under /purchase
 app.get('/purchase/health', (_req, res) => res.json({ ok: true }));
 
 // Routes
-app.use('/login', authRoutes);
+app.use('/auth', authRoutes);
 app.use('/usermanagement', userBackendRoutes);
 app.use('/global', globalBackendRoutes);
-// Do NOT prefix here because purchaseRoutes already includes /purchase/* paths
+app.use('/supplier', supplierBackendRoutes);
 app.use(purchaseRoutes);
 
 // 404 + error handlers

@@ -10,10 +10,12 @@ export default function Topbar({ title, onToggleSidebar }) {
 
   const onLogout = async () => {
     try {
-      await fetch(`${API}/login/logout`, { method: 'POST', credentials: 'include' });
+      await fetch(`${API}/auth/logout`,  { method: 'POST', credentials: 'include' });
     } catch {}
     window.location.assign(LOGIN_URL);
   };
+
+  
 
   return (
     <header className="h-14 sticky top-0 z-20 flex items-center px-4 border-b

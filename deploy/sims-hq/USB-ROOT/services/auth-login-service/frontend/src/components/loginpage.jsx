@@ -9,7 +9,7 @@ function LoginPage() {
 
   // No envs: derive everything from the current host
   const HOST      = window.location.hostname;          // localhost or your LAN IP
-  const LOGIN_URL = '/api/login';                      // Nginx/Vite proxy to gateway
+  const LOGIN_URL = '/auth';                      // Nginx/Vite proxy to gateway
   const GLOBAL    = `http://${HOST}:5176`;             // global-frontend
 
   const handleLogin = async () => {
