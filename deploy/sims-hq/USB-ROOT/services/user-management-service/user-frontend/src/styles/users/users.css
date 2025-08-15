@@ -1,0 +1,36 @@
+/* src/styles/users/users.css */
+/* All Users styles are scoped under .um-scope so nothing leaks */
+
+.um-scope { @apply space-y-4; }
+
+/* Toolbar */
+.um-toolbar { @apply flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3; }
+.um-search { @apply relative; }
+.um-search > input { @apply border rounded-lg px-3 py-2 pr-9 w-72; }
+.um-search .icon { @apply absolute right-2 top-2.5 opacity-60; }
+
+/* Chips */
+.um-chips { @apply flex gap-2 flex-wrap; }
+.um-chip { @apply px-3 py-1.5 rounded-full border text-sm bg-white; }
+.um-chip.is-active { @apply bg-black text-white; }
+
+/* Cards grid */
+.um-grid { @apply grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4; }
+.um-card { @apply text-left rounded-2xl border bg-white hover:shadow-md transition p-4 flex items-center gap-3; }
+.um-avatar { @apply h-12 w-12 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 font-semibold overflow-hidden; }
+.um-card .name { @apply font-medium truncate; }
+.um-card .meta { @apply text-sm text-gray-500 truncate; }
+
+/* Drawer */
+.um-drawer { @apply fixed inset-0 z-50 transition pointer-events-none; }
+.um-drawer.is-open { @apply pointer-events-auto; }
+.um-drawer .backdrop { @apply absolute inset-0 bg-black/40 opacity-0 transition-opacity; }
+.um-drawer.is-open .backdrop { @apply opacity-100; }
+.um-drawer .panel { @apply absolute right-0 top-0 h-full w-full sm:w-[480px] bg-white shadow-xl translate-x-full transition-transform; }
+.um-drawer.is-open .panel { @apply translate-x-0; }
+.um-drawer .panel .hd { @apply p-4 border-b flex items-center justify-between; }
+.um-drawer .panel .bd { @apply p-4 space-y-3; }
+.um-drawer .panel .ft { @apply p-4 border-t flex gap-2 justify-end; }
+
+.um-field-label { @apply text-xs mb-1 text-gray-600 block; }
+.um-msg { @apply text-sm text-green-700; }
