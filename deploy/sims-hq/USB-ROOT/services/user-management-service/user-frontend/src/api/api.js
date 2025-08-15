@@ -1,17 +1,19 @@
 // src/api/api.js
-// Browser calls this container at /api; NGINX forwards to the gateway.
-const API_BASE = '/api';
+const proto = window.location.protocol;        // "http:" or "https:"
+const host  = window.location.hostname;        // localhost or LAN IP
+const API_BASE = `${proto}//${host}:40001/usermanagement`;
 
 async function req(path, opts = {}) {
   const hasBody = opts.body !== undefined && !(opts.body instanceof FormData);
   const res = await fetch(`${API_BASE}${path}`, {
-    credentials: 'include',
+    credentials: 'include',                    // send jwt cookie
     headers: {
       ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
       ...(opts.headers || {}),
     },
     ...opts,
   });
+
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     throw new Error(text || `Request failed: ${res.status}`);

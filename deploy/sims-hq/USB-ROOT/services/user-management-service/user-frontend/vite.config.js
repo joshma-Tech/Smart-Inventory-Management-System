@@ -1,3 +1,4 @@
+// user-frontend/vite.config.js
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react-swc';
 import federation from '@originjs/vite-plugin-federation';
@@ -8,21 +9,19 @@ export default defineConfig({
     federation({
       name: 'user_app',
       filename: 'remoteEntry.js',
-      exposes: {
-        './UsersPage': './src/pages/user-dashboard.jsx', // 👈 expose this file
+      exposes: { './UsersPage': './src/pages/user-dashboard.jsx' },
+      shared: {
+        react: { singleton: true, requiredVersion: false },
+        'react-dom': { singleton: true, requiredVersion: false },
+        // do NOT share 'react-router-dom'
       },
-      shared: ['react', 'react-dom', 'react-router-dom'],
     }),
   ],
-  // build settings that work well with federation
-  build: {
-    target: 'esnext',
-    minify: false,
-    modulePreload: false,
-    cssCodeSplit: true,
-  },
+  build: { target: 'esnext', minify: false, modulePreload: false, cssCodeSplit: true },
   server: {
     host: true,
     port: 5173,
+    // (optional for local dev only) if you prefer using /api while running dev:
+    // proxy: { '/api': { target: 'http://localhost:40001/usermanagement', changeOrigin: true, rewrite: p => p.replace(/^\/api/, '') } }
   },
 });
