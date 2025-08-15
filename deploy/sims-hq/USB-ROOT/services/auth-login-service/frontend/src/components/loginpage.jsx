@@ -1,23 +1,19 @@
 import { useState } from 'react';
-
 function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage]   = useState('');
   const [isSuccess, setIsSuccess] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
-
   // No envs: derive everything from the current host
   const HOST      = window.location.hostname;          // localhost or your LAN IP
-  const LOGIN_URL = '/auth';                      // Nginx/Vite proxy to gateway
+  const LOGIN_URL = '/api/login';                      // Nginx/Vite proxy to gateway
   const GLOBAL    = `http://${HOST}:5176`;             // global-frontend
-
   const handleLogin = async () => {
     if (isLoading) return;
     setIsLoading(true);
     setMessage('');
     setIsSuccess(null);
-
     try {
       const res = await fetch(LOGIN_URL, {
         method: 'POST',
@@ -25,9 +21,7 @@ function LoginPage() {
         credentials: 'include', // <- sets HttpOnly cookie
         body: JSON.stringify({ username, password }),
       });
-
       const data = await res.json().catch(() => ({}));
-
       if (res.ok) {
         setMessage(`🎉 Welcome ${data.username || username}!`);
         setIsSuccess(true);
@@ -44,11 +38,9 @@ function LoginPage() {
       setIsLoading(false);
     }
   };
-
   return (
     <div style={{ padding: 20, fontFamily: 'Arial' }}>
       <h2>Login</h2>
-
       <input
         type="text"
         placeholder="Username"
@@ -56,7 +48,6 @@ function LoginPage() {
         onChange={(e) => setUsername(e.target.value)}
         style={{ padding: 8, marginBottom: 10 }}
       /><br />
-
       <input
         type="password"
         placeholder="Password"
@@ -64,7 +55,6 @@ function LoginPage() {
         onChange={(e) => setPassword(e.target.value)}
         style={{ padding: 8, marginBottom: 10 }}
       /><br />
-
       <button
         type="button"
         onClick={handleLogin}
@@ -73,7 +63,6 @@ function LoginPage() {
       >
         {isLoading ? 'Logging in…' : 'Login'}
       </button>
-
       {message && (
         <p style={{ marginTop: 20, fontWeight: 'bold', color: isSuccess ? 'green' : 'red' }}>
           {message}
@@ -82,5 +71,4 @@ function LoginPage() {
     </div>
   );
 }
-
 export default LoginPage;

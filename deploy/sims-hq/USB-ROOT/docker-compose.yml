@@ -172,7 +172,8 @@ services:
     ports:
       - "33031:33031"                 
     volumes:
-      - global_env:/app/data         
+      - global_env:/app/data     
+      - usb-root_setup_env:/app/env      
     networks:
       - sims-network
   
@@ -181,7 +182,7 @@ services:
     build:
       context: ./services/global-service/global-frontend
     ports:
-      - "5176:80"
+      - "5176:5175"
     depends_on:
       - api-gateway-service
       - user-frontend
