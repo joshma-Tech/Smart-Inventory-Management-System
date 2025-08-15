@@ -124,7 +124,9 @@ export default function UserModal({
                     <div className="um-input-row">
                       <select className="um-select" value={form.departmentId} onChange={e=>update('departmentId', e.target.value)}>
                         <option value="">-- Select --</option>
-                        {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                        {departments.map(d => (
+                             <option key={d.id} value={d.id}>{d.name ?? d.departmentName}</option>
+                             ))}
                       </select>
                       <button type="button" className="btn sm" onClick={()=>setDeptMode('create')}>+ New</button>
                     </div>

@@ -4,7 +4,6 @@ import {
   fetchUsers,
   fetchDesignations,
   fetchDepartments,
-  fetchBranches,
   createUser,
   updateUser,
   deleteUser,
@@ -18,7 +17,6 @@ export default function UsersPage() {
   const [users, setUsers] = useState([]);
   const [designations, setDesignations] = useState([]);
   const [departments, setDepartments] = useState([]);
-  const [branches, setBranches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
 
@@ -30,19 +28,17 @@ export default function UsersPage() {
     setLoading(true);
     setMsg('');
     try {
-      const [u, d, dp, br] = await Promise.allSettled([
+      const [u, d, dp] = await Promise.allSettled([
         fetchUsers(),
         fetchDesignations(),
         fetchDepartments(),
-        fetchBranches(),
       ]);
 
       const ux  = u.status  === 'fulfilled' ? (Array.isArray(u.value)  ? u.value  : (u.value?.data || [])) : [];
       const dx  = d.status  === 'fulfilled' ? (Array.isArray(d.value)  ? d.value  : (d.value?.data || [])) : [];
       const dpx = dp.status === 'fulfilled' ? (Array.isArray(dp.value) ? dp.value : (dp.value?.data || [])) : [];
-      const brx = br.status === 'fulfilled' ? (Array.isArray(br.value) ? br.value : (br.value?.data || [])) : [];
 
-      setUsers(ux); setDesignations(dx); setDepartments(dpx); setBranches(brx);
+      setUsers(ux); setDesignations(dx); setDepartments(dpx); 
     } catch (e) {
       setMsg(e?.message || 'Failed to load data');
     } finally {
@@ -54,13 +50,15 @@ export default function UsersPage() {
 
   const designationMap = useMemo(() => {
     const m = new Map();
-    for (const d of designations) m.set(d.id, d.name);
+    // accept both shapes: { id, name } OR { id, designationName }
+    for (const d of designations) m.set(d.id, d.name ?? d.designationName);
     return m;
   }, [designations]);
 
   const departmentMap = useMemo(() => {
     const m = new Map();
-    for (const d of departments) m.set(d.id, d.name);
+    // accept both shapes: { id, name } OR { id, departmentName }
+    for (const d of departments) m.set(d.id, d.name ?? d.departmentName);
     return m;
   }, [departments]);
 
@@ -163,7 +161,7 @@ export default function UsersPage() {
                   <UserCard
                     key={u.id}
                     user={u}
-                    designationName={designationMap.get(u.designationId)}
+                    designationName={designationMap.get(u.designationId) || ''}
                     onClick={() => openEdit(u)}
                   />
                 ))}
@@ -180,7 +178,6 @@ export default function UsersPage() {
         onDelete={editing ? handleDelete : undefined}
         designations={designations}
         departments={departments}
-        branches={branches}
         user={editing}
       />
     </div>

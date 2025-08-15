@@ -162,3 +162,8 @@
 
 /* Helper */
 .um-msg{ font-size:14px; color:#065f46; }
+
+/* more gap below avatar */
+.um-card-vertical .um-card-text { margin-top: 20px; }
+.um-card .name { margin-top: 10px; }       /* name away from avatar */
+.um-card .meta { margin-top: 8px; }
