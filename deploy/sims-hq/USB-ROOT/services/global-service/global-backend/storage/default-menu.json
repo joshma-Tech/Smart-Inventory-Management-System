@@ -8,26 +8,21 @@
   {
     "label": "User Management",
     "icon": "users",
-    "permissions": ["user.view"], 
+    "permissions": ["user.view"],
     "children": [
-      {
-        "label": "Users",
-        "icon": "user",
-        "route": "/users",
-        "permissions": ["user.view"]
-      },
-      {
-        "label": "Designations",
-        "icon": "id-badge",
-        "route": "/designations",
-        "permissions": ["designation.view"]
-      },
-      {
-        "label": "Permissions",
-        "icon": "lock",
-        "route": "/permissions",
-        "permissions": ["permission.view"]
-      }
+      { "label": "Users",        "icon": "user",     "route": "/users",        "permissions": ["user.view"] },
+      { "label": "Designations", "icon": "id-badge", "route": "/designations", "permissions": ["designation.view"] },
+      { "label": "Permissions",  "icon": "lock",     "route": "/permissions",  "permissions": ["permission.view"] }
+    ]
+  },
+
+
+  {
+    "label": "Supplier Management",
+    "icon": "truck",
+    "permissions": ["supplier.list"],
+    "children": [
+      { "label": "Supplier", "route": "/suppliers", "permissions": ["supplier.list"] }
     ]
   }
 ]

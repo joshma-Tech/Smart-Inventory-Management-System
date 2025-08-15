@@ -1,0 +1,314 @@
+Connecting a Service Frontend to the Global Frontend (SIMS microfrontends)
+
+This checklist documents everything you need to wire a new service frontend (a microfrontend) into the Global Frontend shell and make it work end‑to‑end with the API Gateway and permissions.
+
+⸻
+
+0) Names you pick up front
+	•	Service name (frontend): e.g., supplier-frontend
+	•	Remote name (MF): e.g., supplier_app
+	•	Shell route: e.g., /suppliers
+	•	Permission key: e.g., supplier.list
+
+⸻
+
+1) Service Frontend (the microfrontend)
+
+1.1 Vite + Module Federation
+
+supplier-frontend/vite.config.js
+
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react-swc'
+import federation from '@originjs/vite-plugin-federation'
+
+export default defineConfig({
+  plugins: [
+    react(),
+    federation({
+      name: 'supplier_app',
+      filename: 'remoteEntry.js',
+      exposes: { './SuppliersPage': './src/pages/suppliers.jsx' },
+      shared: ['react', 'react-dom', 'react-router-dom'],
+    }),
+  ],
+  build: { target: 'esnext', minify: false, modulePreload: false, cssCodeSplit: true },
+  server: {
+    host: true,
+    port: 5177,
+    proxy: {
+      '/api/supplier': {
+        target: 'http://localhost:40001',
+        changeOrigin: true,
+        rewrite: p => p.replace(/^\/api\/supplier/, '/supplier'),
+      },
+    },
+  },
+})
+
+1.2 Public page component
+
+src/pages/suppliers.jsx (must be the path you expose above)
+
+export default function SuppliersPage() { /* UI + fetches /api/supplier/* */ }
+
+1.3 NGINX (prod) or dev proxy
+
+nginx.conf (inside the container)
+
+server {
+  listen 80;
+  server_name _;
+
+  root /usr/share/nginx/html;
+  index index.html;
+
+  # SPA
+  location / { try_files $uri /index.html; }
+
+  # Remote MF assets
+  location ^~ /assets/ {
+    add_header Access-Control-Allow-Origin * always;
+    add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
+    add_header Access-Control-Allow-Headers "Origin, Content-Type, Accept" always;
+    if ($request_method = OPTIONS) { return 204; }
+    try_files $uri =404;
+  }
+
+  # API to the gateway
+  location /api/supplier/ {
+    proxy_pass http://api-gateway-service:40001/supplier/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}
+
+1.4 Dockerfile
+
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM nginx:alpine
+RUN rm -rf /usr/share/nginx/html/*
+COPY --from=builder /app/dist /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
+
+
+⸻
+
+2) API Gateway (cookies/CORS + service routes)
+
+2.1 Allow the shell & MF origins
+
+const LAN = process.env.HQ_LAN_HOST || '172.20.10.13';
+const ORIGINS = new Set([
+  'http://localhost:5173', // login UI
+  'http://localhost:5174', // user-frontend
+  'http://localhost:5175', // (optional) another app
+  'http://localhost:5176', // global shell
+  'http://localhost:5177', // supplier-frontend
+  `http://${LAN}:5173`, `http://${LAN}:5174`, `http://${LAN}:5175`, `http://${LAN}:5176`, `http://${LAN}:5177`,
+]);
+app.use(cors({ origin: (o, cb) => (!o || ORIGINS.has(o)) ? cb(null, true) : cb(null, false), credentials: true }));
+
+2.2 Set/clear the JWT cookie in /login service
+
+// on successful login
+res.cookie('jwt', token, { httpOnly: true, sameSite: 'lax', secure: false, path: '/', maxAge: 86400000 });
+
+2.3 Read token from cookie for protected routes
+
+export const verifyToken = (req, res, next) => {
+  let token = req.cookies?.jwt;
+  if (!token) {
+    const h = req.headers.authorization || '';
+    if (h.startsWith('Bearer ')) token = h.slice(7);
+  }
+  if (!token) return res.status(401).json({ error: 'Missing or invalid token' });
+  try { req.user = jwt.verify(token, process.env.JWT_SECRET); req.token = token; next(); }
+  catch { return res.status(401).json({ error: 'Invalid or expired token' }); }
+};
+
+2.4 Service routes (example: supplier)
+
+// /supplier/* forwards to the supplier-backend
+router.get('/supplier/list', verifyToken, ...)
+router.post('/supplier/create', verifyToken, ...)
+// etc.
+
+JWT_SECRET must match across Auth, Gateway, and any backend that validates tokens. Mount the shared env volume (e.g., usb-root_setup_env:/app/env) into the containers that need it.
+
+⸻
+
+3) Global Backend (settings + menu + permission filtering)
+
+3.1 Menu storage (example JSON)
+
+Ensure keys are permissions (plural), to match your getMenuForPermissions filter.
+
+[
+  { "label": "Dashboard", "route": "/dashboard", "permissions": ["dashboard.view"] },
+  {
+    "label": "User Management",
+    "permissions": ["user.view"],
+    "children": [
+      { "label": "Users", "route": "/users", "permissions": ["user.view"] },
+      { "label": "Designations", "route": "/designations", "permissions": ["designation.view"] },
+      { "label": "Permissions", "route": "/permissions", "permissions": ["permission.view"] }
+    ]
+  },
+  {
+    "label": "Supplier Management",
+    "children": [
+      { "label": "Supplier", "route": "/suppliers", "permissions": ["supplier.list"] }
+    ]
+  }
+]
+
+3.2 Controller uses the filter
+
+// controllers/menu.controller.js
+import { getMenuForPermissions } from '../services/menu.service.js'
+export const getMenu = async (req, res) => {
+  const perms = req.user?.permissions || []
+  const menu = await getMenuForPermissions(perms)
+  res.json(menu)
+}
+
+Restart global-backend after changing the menu file.
+
+⸻
+
+4) Global Frontend (the shell)
+
+4.1 Vite Federation: add the remote
+
+global-frontend/vite.config.js
+
+federation({
+  name: 'global_shell',
+  remotes: {
+    user_app: '/remotes/user_app.js',
+    supplier_app: '/remotes/supplier_app.js',
+  },
+  shared: ['react', 'react-dom']
+})
+
+4.2 Server redirects to the right remoteEntry.js at runtime
+
+global-frontend/server.js
+
+app.get('/remotes/user_app.js', (req, res) => {
+  res.redirect(302, `${req.protocol}://${req.hostname}:5174/assets/remoteEntry.js`)
+})
+app.get('/remotes/supplier_app.js', (req, res) => {
+  res.redirect(302, `${req.protocol}://${req.hostname}:5177/assets/remoteEntry.js`)
+})
+
+4.3 Route in the shell to render the remote page
+
+src/App.jsx
+
+import { Suspense, lazy } from 'react'
+const Suppliers = lazy(() => import('supplier_app/SuppliersPage'))
+
+<Route
+  path="/suppliers"
+  element={
+    <Suspense fallback={<div className="p-4">Loading suppliers…</div>}>
+      <Suppliers />
+    </Suspense>
+  }
+/>
+
+The Sidebar already renders links from the menu delivered by the global-backend; no extra hardcoding is needed.
+
+4.4 HTTP client in shell uses the gateway on the same host
+
+// src/api/client.js
+const API = `${window.location.protocol}//${window.location.hostname}:40001`
+export default axios.create({ baseURL: API, withCredentials: true, timeout: 8000 })
+
+
+⸻
+
+5) Docker Compose wiring
+
+Add/confirm services (ports match your code):
+
+global-frontend:
+  build: ./services/global-service/global-frontend
+  ports: ["5176:5175"]
+  depends_on: [api-gateway-service, user-frontend, supplier-frontend]
+
+supplier-frontend:
+  build: ./services/supplier-service/supplier-frontend
+  ports: ["5177:80"]
+  depends_on: [api-gateway-service]
+
+api-gateway-service:
+  volumes:
+    - ./services/api-gateway-service:/app
+    - usb-root_setup_env:/app/env   # shared env (JWT_SECRET, etc.)
+
+
+⸻
+
+6) End‑to‑end sanity test (quick runbook)
+	1.	docker compose up -d --build for auth-login-service, api-gateway-service, user-frontend, supplier-frontend, global-backend, global-frontend.
+	2.	Open Login UI (5173) → login → the gateway sets jwt cookie.
+	3.	Open Global shell (5176):
+	•	Network: GET /global/settings and /global/menu → 200.
+	•	Storage: cookie jwt present for localhost (HttpOnly, Lax).
+	4.	Sidebar should show Supplier Management → Supplier (if your user has supplier.list).
+	5.	Navigate to /suppliers:
+	•	Network: GET /remotes/supplier_app.js → 302 → loads http://localhost:5177/assets/remoteEntry.js.
+	•	Then API calls to /api/supplier/* → gateway forwards to /supplier/*.
+
+⸻
+
+7) Troubleshooting
+	•	403 on /global/*: JWT missing/invalid. Ensure login sets jwt cookie (HttpOnly/Lax) and all services share the same JWT_SECRET.
+	•	403 on POST/PUT/DELETE: If you enforce CSRF origin checks, confirm the shell origin (5176) and MF origin (5177) are whitelisted.
+	•	Blank page / no errors: Check the Network tab for remoteEntry.js (should not be HTML). “text/html is not a valid JavaScript MIME type” means you got an error page instead of a JS file.
+	•	404 /remotes/supplier_app.js: Confirm the shell server.js redirect exists and supplier-frontend is listening on the expected port.
+	•	path-to-regexp Missing parameter name: Avoid invalid wildcard patterns in Express; use a catch‑all middleware for SPA fallback, not regex routes.
+	•	Cookie not sent: All frontend requests that need auth must use credentials: 'include' (fetch) or withCredentials: true (axios). Keep SameSite=Lax and use the same host in the browser (localhost vs IP mismatch can matter).
+
+⸻
+
+8) Security notes (dev defaults)
+	•	Cookies: HttpOnly, SameSite=Lax, Secure=false on HTTP.
+	•	Gateway: allow only known UI origins for state‑changing requests.
+	•	Never expose your JWT secret; use the shared env volume.
+
+⸻
+
+9) Minimal checklists
+
+Add a new service frontend
+	•	Expose a page via MF in vite.config.js (filename remoteEntry.js).
+	•	NGINX rule for /assets/ and API proxy /api/<svc>/ → gateway.
+	•	Build & publish container; map host port.
+	•	Add redirect in global-frontend/server.js for /remotes/<name>.js.
+	•	Add route in global-frontend/App.jsx with lazy(() => import('<name>/<exposed>')).
+	•	Add menu item with permissions in global-backend storage.
+	•	Ensure JWT/CORS/CSRF are aligned in the gateway.
+
+Verify after login
+	•	jwt cookie exists on the shell origin.
+	•	/global/settings + /global/menu → 200.
+	•	Sidebar shows the new item based on permissions.
+	•	/remotes/<name>.js → loads remoteEntry.js (not HTML).
+	•	API requests from the MF succeed via /api/<svc>/*.
+
+10) Make sure u add permissions in database and link with user using permision designation table.

@@ -1,13 +1,13 @@
-// All browser calls go to /api/supplier/*
-// Your Nginx will proxy this to the API gateway -> /supplier/*
-const API_BASE = '/api/supplier';
+// All calls go straight to the API Gateway (same host, port 40001)
+const proto = window.location.protocol;
+const host  = window.location.hostname;
+const API_BASE = `${proto}//${host}:40001/supplier`;
 
 async function req(path, opts = {}) {
-  const hasJsonBody =
-    opts.body !== undefined && !(opts.body instanceof FormData);
+  const hasJsonBody = opts.body !== undefined && !(opts.body instanceof FormData);
 
   const res = await fetch(`${API_BASE}${path}`, {
-    credentials: 'include', // send jwt cookie
+    credentials: 'include',        // send jwt cookie
     headers: {
       ...(hasJsonBody ? { 'Content-Type': 'application/json' } : {}),
       ...(opts.headers || {}),
@@ -19,7 +19,6 @@ async function req(path, opts = {}) {
     const text = await res.text().catch(() => '');
     throw new Error(text || `Request failed: ${res.status}`);
   }
-
   const ct = res.headers.get('content-type') || '';
   return ct.includes('application/json') ? res.json() : null;
 }
