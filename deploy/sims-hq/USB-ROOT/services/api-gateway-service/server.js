@@ -46,47 +46,13 @@ app.use(express.json());
 app.use(cookieParser());
 app.use(logger);
 
-// --- CSRF baseline: allow writes only from our own UIs ---
-const ALLOWED_ORIGINS = new Set([
-  'http://localhost:5173',
-  'http://localhost:5174',
-  'http://localhost:5176',
-  'http://localhost:5177',
-  `http://${LAN}:5173`,
-  `http://${LAN}:5174`,
-  `http://${LAN}:5176`,
-  `http://${LAN}:5177`,
-]);
 
-app.use((req, res, next) => {
-  // Only protect state-changing requests (preflights are handled by cors)
-  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
-
-  const origin = req.headers.origin || '';
-  const referer = req.headers.referer || '';
-
-  // ✅ Non-browser clients (no Origin/Referer) — allow (Postman/curl/server-to-server)
-  if (!origin && !referer) return next();
-
-  // Normalize to scheme://host:port
-  const base = (origin || referer).split('/').slice(0, 3).join('/');
-
-  if (ALLOWED_ORIGINS.has(base)) return next();
-
-  return res.status(403).json({ error: 'Blocked by CSRF origin check' });
-});
-// --- end CSRF check ---
-
-
-// Health under /purchase
-app.get('/purchase/health', (_req, res) => res.json({ ok: true }));
 
 // Routes
-app.use('/auth', authRoutes);
+app.use('/login', authRoutes);
 app.use('/usermanagement', userBackendRoutes);
 app.use('/global', globalBackendRoutes);
 app.use('/supplier', supplierBackendRoutes);
-app.use(purchaseRoutes);
 
 // 404 + error handlers
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
