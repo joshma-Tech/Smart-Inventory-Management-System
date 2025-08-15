@@ -38,3 +38,14 @@ export const disableDesignation = (id, data = {}) => req(`/designation/disable/$
 export const fetchAllPermissions            = () => req('/permission/all');
 export const assignPermission               = (data) => req('/permission/assign', { method: 'POST', body: JSON.stringify(data) });
 export const fetchPermissionsByDesignation  = (id) => req(`/permission/designation/${id}`);
+
+// ── DEPARTMENTS  (added)
+export const fetchDepartments  = () => req('/department/list');
+export const createDepartment  = (data) => req('/department/create', { method: 'POST', body: JSON.stringify(data) });
+// If you support updates/deletes later:
+// export const updateDepartment  = (id, data) => req(`/department/update/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+// export const deleteDepartment  = (id) => req(`/department/delete/${id}`, { method: 'DELETE' });
+
+// ── BRANCHES (optional – added for completeness if you call these)
+export const fetchBranches = () => req('/branch/list');
+export const createBranch  = (data) => req('/branch/create', { method: 'POST', body: JSON.stringify(data) });

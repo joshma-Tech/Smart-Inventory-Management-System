@@ -17,10 +17,13 @@ app.use('/api/user', require('./routes/user.routes'));
 app.use('/api/designation', require('./routes/designation.routes'));
 app.use('/api/permission', require('./routes/permission.routes'));
 
+app.use('/api/department', require('./routes/department.routes'));
+
 // ✅ Root route (fix for "Cannot GET /")
 app.get('/', (req, res) => {
   res.send('✅ User Management Service is running');
 });
+
 
 // Start server
 app.listen(PORT, () => {

@@ -183,4 +183,33 @@ router.get(
   }
 );
 
+// ------- DEPARTMENT -------
+router.get(
+  '/department/list',
+  authenticate,
+  checkPermission('department.list'),
+  async (req, res) => {
+    try {
+      const r = await client.get('/api/department/list', fwd(req));
+      res.status(r.status).json(r.data);
+    } catch (e) {
+      res.status(e.response?.status || 500).json(e.response?.data || { error: e.message });
+    }
+  }
+);
+
+router.post(
+  '/department/create',
+  authenticate,
+  checkPermission('department.create'),
+  async (req, res) => {
+    try {
+      const r = await client.post('/api/department/create', req.body, fwd(req));
+      res.status(r.status).json(r.data);
+    } catch (e) {
+      res.status(e.response?.status || 500).json(e.response?.data || { error: e.message });
+    }
+  }
+);
+
 export default router;
