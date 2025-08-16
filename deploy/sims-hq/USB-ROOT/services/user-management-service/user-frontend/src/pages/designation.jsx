@@ -117,35 +117,54 @@ export default function DesignationsPage() {
 
       {msg && <div className="um-msg">{msg}</div>}
 
-      {/* List */}
-      {loading ? (
-        <div className="p-6">Loading…</div>
-      ) : filtered.length === 0 ? (
-        <div className="p-6" style={{ color: '#6b7280' }}>No designations</div>
-      ) : (
-        <div className="um-grid um-grid-square">
-          {filtered.map((d) => (
-            <div key={d.id} className="um-card um-card-vertical">
-              <div className="um-card-text" style={{textAlign:'center'}}>
-                <div className="name" style={{fontSize:18}}>{toTitle(d.name)}</div>
-                <div className="meta" style={{marginTop:6}}>
-                  ID #{d.id}
-                </div>
-              </div>
-
-              <div style={{display:'flex', gap:8, marginTop:14}}>
-                <button className="btn sm" onClick={() => onEdit(d)} title="Edit">
-                  ✏️ Edit
-                </button>
-                <button className="btn sm" onClick={() => handleDisable(d)} title="Disable">
-                  🗑 Disable
-                </button>
-              </div>
-            </div>
-          ))}
+    {/* List */}
+{loading ? (
+  <div className="p-6">Loading…</div>
+) : filtered.length === 0 ? (
+  <div className="p-6" style={{ color: '#6b7280' }}>No designations</div>
+) : (
+  <div className="um-list">
+    {filtered.map((d) => (
+      <div
+        key={d.id}
+        className="um-list-row"
+        role="button"
+        tabIndex={0}
+        onClick={() => onEdit(d)}
+        onKeyDown={(e) => { if (e.key === 'Enter') onEdit(d); }}
+        title="Click to edit"
+      >
+        <div className="info">
+          <div className="title">{d.name}</div>
         </div>
-      )}
 
+        {/* ID on the right */}
+        <div className="idpill">ID #{d.id}</div>
+
+        {/* right-side delete (don’t trigger row click) */}
+        <div className="actions">
+          <button
+  className="btn sm danger icon"
+  onClick={(e) => { e.stopPropagation(); handleDisable(d); }}
+  aria-label="Delete designation"
+  title="Delete"
+>
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    {/* lid / small top line */}
+    <path d="M4 7h16" />
+    {/* body with rounded bottom; the side rails */}
+    <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+    {/* inner bars */}
+    <path d="M10 11v6M14 11v6" />
+    {/* lid handle & shoulders */}
+    <path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />
+  </svg>
+</button>
+        </div>
+      </div>
+    ))}
+  </div>
+)}
       {/* Modal */}
       <DesignationModal
         open={open}

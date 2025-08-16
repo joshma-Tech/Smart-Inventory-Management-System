@@ -182,3 +182,89 @@
 .tick { display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
 .tick .box { width:22px; height:22px; border:2px solid #d1d5db; border-radius:6px; background:#fff; }
 .tick.on .box { background:#10b981; border-color:#10b981; box-shadow: inset 0 0 0 2px rgba(255,255,255,.8); }
+
+/* ───────────────────────────────────────────
+   Designation list (row view) — EXACT pill look
+   ─────────────────────────────────────────── */
+.um-list{
+  width:100%;
+  display:flex;
+  flex-direction:column;
+  gap:12px;                 /* space between pills */
+  background:transparent;
+  border:none;
+}
+
+/* pill row (same shape/height as the blue header pill) */
+.um-list-row{
+  display:grid;
+  grid-template-columns: 1fr auto 36px;  /* name | ID chip | trash */
+  align-items:center;
+  gap:12px;
+  padding:10px 16px;                     /* matches header pill */
+  min-height:44px;                       /* consistent height */
+  background:var(--um-pill);
+  color:var(--um-black);
+  border:1px solid #e7edf6;              /* same light border vibe */
+  border-radius:9999px;                  /* pill ends */
+  box-shadow: inset 0 -2px 0 rgba(0,0,0,.03);
+  cursor:pointer;
+}
+.um-list-row:hover{ background:#f3f6fb; }
+
+/* left text */
+.um-list-row .info{ min-width:0; }
+.um-list-row .title{
+  font-weight:500;                       /* keep not-bold; set 700 if you want bold */
+  letter-spacing:.2px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+
+/* ID chip (same style as small white count bubble) */
+.um-list-row .idpill{
+  justify-self:end;
+  padding:4px 10px;
+  font-size:12px;
+  line-height:1;
+  color:rgba(17,24,39,.85);
+  background:#fff;
+  border:1px solid #dbe3ee;
+  border-radius:9999px;
+}
+
+/* actions (trash) */
+.um-list-row .actions{ display:flex; justify-content:flex-end; }
+.btn.icon{
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 10px;
+}
+/* transparent button; the icon color is red */
+.btn.danger.icon{
+  background: transparent;
+  border: none;
+  color: #ef4444;                 /* <- icon color */
+  box-shadow: none;
+}
+
+/* subtle hover/active effects (no solid circle) */
+.btn.danger.icon:hover{
+  background: rgba(239,68,68,.08); /* light red wash */
+}
+.btn.danger.icon:active{
+  background: rgba(239,68,68,.12);
+}
+
+/* SVG matches the red via currentColor */
+.btn.danger.icon svg{
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;           /* <- uses the red from .btn.danger.icon */
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
