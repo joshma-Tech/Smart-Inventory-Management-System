@@ -8,6 +8,7 @@ import Users from './pages/users.jsx';
 import Designations from './pages/designations.jsx';
 import Permissions from './pages/permissions.jsx';
 import './index.css';
+import PermissionPopup from './system/PermissionPopup.jsx';
 
 const Suppliers = lazy(() => import('supplier_app/SuppliersPage'));
 
@@ -55,6 +56,8 @@ export default function App() {
 
   return (
     <BrowserRouter>
+    {/* Global 403 catcher dialog */}
+     <PermissionPopup />
       <Routes>
         <Route
           element={

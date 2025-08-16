@@ -9,4 +9,24 @@ const client = axios.create({
   timeout: 8000,
   withCredentials: true, // send/receive HttpOnly cookie
 });
+
+// Emit 'app:forbidden' on any 403 from shell requests
+client.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    const status = err?.response?.status;
+    if (status === 403) {
+      const payload = err.response?.data || {};
+      const msg = payload.error || payload.message || 'Access denied';
+      const missing =
+        payload.missing || (/missing '([^']+)'/i.exec(String(msg))?.[1] ?? null);
+      if (typeof window !== 'undefined' && window.dispatchEvent) {
+        window.dispatchEvent(new CustomEvent('app:forbidden', { detail: { message: msg, missing } }));
+      }
+    }
+    return Promise.reject(err);
+  }
+);
+
+
 export default client;
