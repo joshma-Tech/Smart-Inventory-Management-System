@@ -7,6 +7,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import config from './config.js'; // ✅ import config
 import mysql from 'mysql2/promise'; // ✅ use promise-based mysql
+import bcrypt from 'bcrypt'; 
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const {
@@ -50,27 +52,37 @@ app.post('/login', async (req, res) => {
   try {
     // ✅ 2. Check MySQL user
     const [rows] = await pool.query(
-      'SELECT id, firstName, lastName FROM Users WHERE username = ? AND password = ?',
-      [username, password]
+      'SELECT id, firstName, lastName, designationId, password FROM Users WHERE username = ? LIMIT 1',
+      [username]
     );
     if (rows.length === 0) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
     const user = rows[0];
+    // ✅ bcrypt verify (with legacy plaintext fallback)
+    let ok = false;
+    if (user.password && String(user.password).startsWith('$2')) {
+      ok = await bcrypt.compare(password, user.password); // hashed (bcrypt)
+    } else {
+      ok = (password === user.password); // legacy plaintext row
+    }
+    if (!ok) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
   // ✅ Fetch permissions: designation + user-specific
 const [perms] = await pool.query(
   `
   SELECT p.name
   FROM DesignationPermissions dp
   JOIN Permissions p ON dp.permissionId = p.id
-  WHERE dp.designationId = (SELECT designationId FROM Users WHERE username = ?)
+  WHERE dp.designationId = ?
   UNION
   SELECT p.name
   FROM UserPermissions up
   JOIN Permissions p ON up.permissionId = p.id
-  WHERE up.userId = (SELECT id FROM Users WHERE username = ?)
+  WHERE up.userId = ?
   `,
-  [username, username]
+  [user.designationId, user.id]
 );
 const userPermissions = perms.map(p => p.name);
     const token = jwt.sign(

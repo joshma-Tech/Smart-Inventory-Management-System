@@ -1,5 +1,8 @@
+// user-frontend/src/components/users/UserModal.jsx
 import { useEffect, useRef, useState } from 'react';
 import { createDepartment } from '../../api/api.js';
+
+const FAKE_PWD = '********';
 
 export default function UserModal({
   open, onClose, onSave, onDelete,
@@ -13,17 +16,22 @@ export default function UserModal({
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
 
-  // NEW: department mode (select from list OR create new)
+  // dept: select existing or create new inline
   const [deptMode, setDeptMode] = useState('select'); // 'select' | 'create'
   const [newDept, setNewDept] = useState('');
+
+  // password edit behavior
+  const [pwdDirty, setPwdDirty] = useState(false);
 
   const fileRef = useRef(null);
 
   useEffect(() => {
     if (!open) return;
+
     setAdvanced(false);
     setDeptMode('select');
     setNewDept('');
+    setPwdDirty(false);
 
     setForm({
       firstName: user?.firstName || '',
@@ -36,33 +44,69 @@ export default function UserModal({
       dob: user?.dob || '',
       gender: user?.gender || 'Male',
       username: user?.username || '',
-      password: '',
+      // show a fake mask when editing; empty for create
+      password: user ? FAKE_PWD : '',
     });
   }, [open, user]);
 
   const update = (k, v) => setForm(s => ({ ...s, [k]: v }));
 
+  const onPwdFocus = () => {
+    if (!pwdDirty && form.password === FAKE_PWD) {
+      setPwdDirty(true);
+      setForm(s => ({ ...s, password: '' }));
+    }
+  };
+  const onPwdChange = (e) => {
+    if (!pwdDirty) setPwdDirty(true);
+    setForm(s => ({ ...s, password: e.target.value }));
+  };
+
   const submit = async () => {
     if (saving) return;
     setSaving(true);
     try {
+      const isEdit = Boolean(user?.id);
       const payload = { ...form };
 
-      // if user typed a new department, create it first and use its id
+      // If creating a new department inline, create first and use its id
       if (deptMode === 'create' && newDept.trim()) {
         const created = await createDepartment({ name: newDept.trim() });
         const deptId = created?.id ?? created?.data?.id;
         if (deptId) payload.departmentId = Number(deptId);
       }
 
-      if (!payload.password) delete payload.password;
+      // Password rules:
+      // - create: must provide; send as-is
+      // - edit: only send if actually changed (pwdDirty) AND not the mask
+      const pwd = String(form.password || '').trim();
+      if (isEdit) {
+        if (!pwdDirty || !pwd || pwd === FAKE_PWD) {
+          delete payload.password; // keep old password
+        } else {
+          payload.password = pwd;  // send new password
+        }
+      } else {
+        if (!pwd) { alert('Password is required'); setSaving(false); return; }
+        payload.password = pwd;
+      }
+
+      // Normalize IDs → numbers; drop empties
       ['designationId','departmentId','branchId'].forEach(k=>{
         if (payload[k] === '' || payload[k] == null) delete payload[k];
         else payload[k] = Number(payload[k]);
       });
 
+      // Ensure gender matches DB enum ('Male' | 'Female')
+      if (payload.gender) {
+        const g = String(payload.gender).toLowerCase();
+        payload.gender = g === 'female' ? 'Female' : 'Male';
+      }
+
       await onSave?.(payload);
-    } finally { setSaving(false); }
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -125,8 +169,8 @@ export default function UserModal({
                       <select className="um-select" value={form.departmentId} onChange={e=>update('departmentId', e.target.value)}>
                         <option value="">-- Select --</option>
                         {departments.map(d => (
-                             <option key={d.id} value={d.id}>{d.name ?? d.departmentName}</option>
-                             ))}
+                          <option key={d.id} value={d.id}>{d.name ?? d.departmentName}</option>
+                        ))}
                       </select>
                       <button type="button" className="btn sm" onClick={()=>setDeptMode('create')}>+ New</button>
                     </div>
@@ -156,8 +200,10 @@ export default function UserModal({
                 </div>
                 <div className="um-field">
                   <label className="um-label">Gender<span className="req">*</span></label>
+                  {/* Only Male/Female to match DB enum */}
                   <select className="um-select" value={form.gender} onChange={e=>update('gender', e.target.value)}>
-                    <option>Male</option><option>Female</option><option>Other</option>
+                    <option>Male</option>
+                    <option>Female</option>
                   </select>
                 </div>
 
@@ -166,8 +212,17 @@ export default function UserModal({
                   <input className="um-input" value={form.username} onChange={e=>update('username', e.target.value)} />
                 </div>
                 <div className="um-field">
-                  <label className="um-label">{user ? 'New Password (optional)' : <>Password<span className="req">*</span></>}</label>
-                  <input type="password" className="um-input" value={form.password} onChange={e=>update('password', e.target.value)} />
+                  <label className="um-label">
+                    {user ? 'New Password (optional)' : <>Password<span className="req">*</span></>}
+                  </label>
+                  <input
+                    type="password"
+                    className="um-input"
+                    value={form.password}
+                    onFocus={onPwdFocus}
+                    onChange={onPwdChange}
+                    placeholder={user ? '(leave as is to keep current)' : 'Set a password'}
+                  />
                 </div>
               </div>
 
