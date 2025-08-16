@@ -167,3 +167,18 @@
 .um-card-vertical .um-card-text { margin-top: 20px; }
 .um-card .name { margin-top: 10px; }       /* name away from avatar */
 .um-card .meta { margin-top: 8px; }
+
+/* Permission matrix */
+.um-matrix { width:100%; border:1px solid var(--um-border); border-radius:12px; overflow:hidden; background:#fff; }
+.um-matrix-row { display:grid; grid-template-columns: 2fr repeat(5, 1fr); align-items:center; }
+.um-matrix-head { background:#f8fafc; font-weight:700; color:#0f172a; }
+.um-matrix-row > div { padding:12px 14px; border-top:1px solid var(--um-border); }
+.um-matrix-row:first-child > div { border-top:none; }
+.um-matrix .c-res { font-weight:600; color:#111827; }
+.um-matrix .c-act { display:flex; align-items:center; justify-content:center; }
+.um-matrix .c-act.disabled { color:#9ca3af; }
+.um-matrix .na { opacity:.5; }
+
+.tick { display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+.tick .box { width:22px; height:22px; border:2px solid #d1d5db; border-radius:6px; background:#fff; }
+.tick.on .box { background:#10b981; border-color:#10b981; box-shadow: inset 0 0 0 2px rgba(255,255,255,.8); }

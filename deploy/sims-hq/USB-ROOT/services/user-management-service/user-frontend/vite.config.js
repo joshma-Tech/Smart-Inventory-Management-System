@@ -9,7 +9,8 @@ export default defineConfig({
     federation({
       name: 'user_app',
       filename: 'remoteEntry.js',
-      exposes: { './UsersPage': './src/remote/users.remote.jsx' },
+      exposes: { './UsersPage': './src/remote/users.remote.jsx',
+      './DesignationsPage': './src/remote/designations.remote.jsx', },
       shared: {
         react: { singleton: true, requiredVersion: false },
         'react-dom': { singleton: true, requiredVersion: false },

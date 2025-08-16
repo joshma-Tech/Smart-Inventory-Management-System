@@ -1,3 +1,10 @@
+import { lazy, Suspense } from 'react';
+const DesignationsRemote = lazy(() => import('user_app/DesignationsPage'));
+
 export default function Designations() {
-  return <div className="rounded-lg bg-white p-4 shadow">Designations</div>;
+  return (
+    <Suspense fallback={<div className="p-4">Loading designations…</div>}>
+      <DesignationsRemote />
+    </Suspense>
+  );
 }
