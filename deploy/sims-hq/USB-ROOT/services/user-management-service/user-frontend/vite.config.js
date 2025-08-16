@@ -10,7 +10,9 @@ export default defineConfig({
       name: 'user_app',
       filename: 'remoteEntry.js',
       exposes: { './UsersPage': './src/remote/users.remote.jsx',
-      './DesignationsPage': './src/remote/designations.remote.jsx', },
+      './DesignationsPage': './src/remote/designations.remote.jsx', 
+     './PermissionsPage': './src/remote/permissions.remote.jsx',
+    },
       shared: {
         react: { singleton: true, requiredVersion: false },
         'react-dom': { singleton: true, requiredVersion: false },
