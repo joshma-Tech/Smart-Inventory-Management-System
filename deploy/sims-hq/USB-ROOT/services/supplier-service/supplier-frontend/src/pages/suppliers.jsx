@@ -1,28 +1,38 @@
-// src/pages/suppliers.jsx
-import { useEffect, useState } from 'react';
+// src/pages/Supplier.jsx
+import { useEffect, useMemo, useState } from 'react';
 import { listSuppliers, createSupplier, updateSupplier, deleteSupplier } from '../api.js';
-import SupplierForm from '../components/SupplierForm.jsx';
-import SupplierTable from '../components/SupplierTable.jsx';
+import SupplierCard from '../components/SupplierCard.jsx';
+import SupplierModal from '../components/SupplierModal.jsx';
+import '../styles/supplier.css';
+
+// Normalize error messages (handles JSON strings like {"ok":false,"message":"..."})
+const prettyError = (err) => {
+  const raw = err?.message || String(err || '');
+  try {
+    const obj = JSON.parse(raw);
+    if (obj && (obj.message || obj.error)) return obj.message || obj.error;
+  } catch {}
+  return raw || 'Something went wrong';
+};
 
 export default function SuppliersPage() {
   const [items, setItems] = useState([]);
-  const [msg, setMsg] = useState('');
-  const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
-  const [showForm, setShowForm] = useState(false);
-  const [mode, setMode] = useState('create');
+  const [loading, setLoading] = useState(true);
+  const [msg, setMsg] = useState('');
+  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(null);
 
-  const load = async (query = {}) => {
+  const load = async (params = {}) => {
     setLoading(true);
     setMsg('');
     try {
-      const data = await listSuppliers(query);
+      const data = await listSuppliers(params);
       const rows = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []);
       setItems(rows);
     } catch (e) {
-      setItems([]); // keep it an array
-      setMsg(e.message || 'Failed to load');
+      setItems([]);
+      setMsg(prettyError(e) || 'Failed to load suppliers');
     } finally {
       setLoading(false);
     }
@@ -30,60 +40,114 @@ export default function SuppliersPage() {
 
   useEffect(() => { load(); }, []);
 
-  const onCreate = () => { setMode('create'); setEditing(null); setShowForm(true); };
-  const onEdit = (row) => { setMode('edit'); setEditing(row); setShowForm(true); };
+  // Group by state (like departments)
+  const groups = useMemo(() => {
+    const by = new Map();
+    for (const s of items) {
+      const k = s.state?.trim() || 'Unspecified';
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(s);
+    }
+    return Array.from(by.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([state, rows]) => ({ state, rows }));
+  }, [items]);
 
-  const onSubmit = async (payload) => {
+  const openCreate = () => { setEditing(null); setOpen(true); };
+  const openEdit = (row) => { setEditing(row); setOpen(true); };
+
+  const handleSave = async (payload) => {
     try {
-      if (mode === 'create') {
-        await createSupplier(payload);
-        setMsg('✅ Supplier created');
-      } else {
+      if (editing?.id) {
         await updateSupplier(editing.id, payload);
         setMsg('✅ Supplier updated');
+      } else {
+        await createSupplier(payload);
+        setMsg('✅ Supplier created');
       }
-      setShowForm(false);
+      setOpen(false);
       await load({ q });
     } catch (e) {
-      setMsg(e.message || 'Action failed');
+      setMsg(prettyError(e) || 'Save failed');
     }
   };
 
-  const onDeleteRow = async (id) => {
-    if (!confirm('Delete this supplier?')) return;
+  const handleDelete = async () => {
+    if (!editing?.id) return;
+    if (!confirm(`Delete supplier "${editing.company_name}"?`)) return;
     try {
-      await deleteSupplier(id);
+      await deleteSupplier(editing.id);
       setMsg('🗑️ Supplier deleted');
+      setOpen(false);
       await load({ q });
     } catch (e) {
-      setMsg(e.message || 'Delete failed');
+      setMsg(prettyError(e) || 'Delete failed');
     }
+  };
+
+  const triggerSearch = (e) => {
+    if (e.key === 'Enter') load({ q });
   };
 
   return (
-    <div className="space-y-4">
-      <header className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold">Suppliers</h2>
-        <div className="flex gap-2">
+    <div className="um-scope">
+      <h2 className="um-title">Suppliers</h2>
+
+      {/* Search + New */}
+      <div className="um-search-block">
+        <div className="um-search">
           <input
-            className="border rounded px-3 py-2"
-            placeholder="Search name/email/city…"
+            placeholder="Search name / email / city…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            onKeyDown={triggerSearch}
           />
-          <button className="px-3 py-2 border rounded" onClick={() => load({ q })}>Search</button>
-          <button className="px-3 py-2 rounded bg-black text-white" onClick={onCreate}>+ New Supplier</button>
+          <span className="icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </span>
         </div>
-      </header>
 
-      {msg && <div className="text-sm text-green-700">{msg}</div>}
-      {loading ? <div>Loading…</div> : <SupplierTable items={items} onEdit={onEdit} onDelete={onDeleteRow} />}
+        <button className="btn sm primary um-add" onClick={openCreate}>
+          + New Supplier
+        </button>
+      </div>
 
-      {showForm && (
-        <div className="p-4 bg-white border rounded-xl">
-          <SupplierForm mode={mode} initial={editing} onSubmit={onSubmit} onCancel={() => setShowForm(false)} />
+      {msg && <div className="um-msg">{msg}</div>}
+
+      {loading ? (
+        <div className="p-6">Loading…</div>
+      ) : groups.length === 0 ? (
+        <div className="p-6" style={{ color: '#6b7280' }}>No suppliers</div>
+      ) : (
+        <div className="um-section-stack">
+          {groups.map(({ state, rows }) => (
+            <section key={state} className="um-section">
+              <div className="um-dept-pill">
+                <span>{state}</span>
+                <span className="count">{rows.length}</span>
+              </div>
+
+              <div className="um-grid um-grid-square">
+                {rows.map(s => (
+                  <SupplierCard key={s.id} s={s} onClick={openEdit} />
+                ))}
+              </div>
+            </section>
+          ))}
         </div>
       )}
+
+      <SupplierModal
+  open={open}
+  onClose={() => setOpen(false)}
+  mode={editing ? 'edit' : 'create'}
+  initial={editing}
+  onSave={handleSave}
+  onDelete={editing ? handleDelete : undefined}
+/>
     </div>
   );
 }

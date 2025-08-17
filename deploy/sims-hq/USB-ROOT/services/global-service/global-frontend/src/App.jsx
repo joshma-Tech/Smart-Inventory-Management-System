@@ -10,6 +10,7 @@ import Permissions from './pages/permissions.jsx';
 import './index.css';
 import PermissionPopup from './system/PermissionPopup.jsx';
 
+
 const Suppliers = lazy(() => import('supplier_app/SuppliersPage'));
 
 export default function App() {
