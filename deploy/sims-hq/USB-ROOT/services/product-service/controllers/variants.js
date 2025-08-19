@@ -1,35 +1,131 @@
-import mysql from 'mysql2/promise';
-import { config } from '../config/index.js';
+// services/product-service/controllers/variants.js
+const { Product, ProductVariant, Sequelize } = require('../models');
+const { Op } = Sequelize;
 
-const pool = mysql.createPool({
-  host: config.db.host, port: config.db.port, user: config.db.user,
-  password: config.db.pass, database: config.db.name,
-  waitForConnections: true, connectionLimit: 10, queueLimit: 0
+const sendError = (res, s, m, extra = {}) => res.status(s).json({ ok: false, message: m, ...extra });
+const norm = (s) => (typeof s === 'string' ? s.trim() : s);
+const parseJsonMaybe = (v) => {
+  if (v == null) return null;
+  if (typeof v === 'object') return v;
+  if (typeof v === 'string' && v !== '') { try { return JSON.parse(v); } catch { return v; } }
+  return v;
+};
+
+// Build gateway URL from MinIO key
+const GW_PREFIX = '/product/media/';
+const buildUrl = (key) => GW_PREFIX + encodeURIComponent(norm(key));
+
+// Prefer image_key; allow image_url fallback
+const getImageUrlFromBody = (body) => {
+  if (norm(body.image_key)) return buildUrl(body.image_key);
+  if (norm(body.image_url)) return norm(body.image_url);
+  return null;
+};
+
+// case-insensitive colour matcher
+const ciColourWhere = (product_id, colour) => ({
+  product_id,
+  [Op.and]: [Sequelize.where(Sequelize.fn('LOWER', Sequelize.col('colour')), norm(colour).toLowerCase())],
 });
 
-export async function create(req, res) {
-  const { product_id, name, unit, conversion_ratio, sku_code } = req.body;
-  if (!product_id || !sku_code) return res.status(400).json({ error: 'product_id and sku_code required' });
+exports.listForProduct = async (req, res) => {
+  try {
+    const product_id = parseInt(req.params.id, 10);
+    const rows = await ProductVariant.findAll({ where: { product_id }, order: [['id', 'ASC']] });
+    res.json({ ok: true, data: rows });
+  } catch (e) {
+    console.error('variants.listForProduct', e);
+    sendError(res, 500, 'Failed to list variants');
+  }
+};
 
-  const [[exists]] = await pool.query(`SELECT id FROM variants WHERE sku_code=?`, [sku_code]);
-  if (exists) return res.status(409).json({ error: 'SKU already exists' });
+exports.create = async (req, res) => {
+  try {
+    let { product_id, colour, description, dimensions } = req.body || {};
+    product_id = Number(product_id);
+    colour = norm(colour);
+    if (!product_id || !colour) return sendError(res, 400, 'product_id and colour are required');
 
-  const [r] = await pool.query(
-    `INSERT INTO variants (product_id, name, unit, conversion_ratio, sku_code)
-     VALUES (?,?,?,?,?)`,
-    [product_id, name || null, unit || null, conversion_ratio || 1, sku_code]
-  );
-  res.status(201).json({ id: r.insertId });
-}
+    const image_url = getImageUrlFromBody(req.body);
+    if (!image_url) return sendError(res, 400, 'image_key (or image_url) is required');
 
-export async function update(req, res) {
-  const { id } = req.params;
-  const fields = ['name','unit','conversion_ratio','sku_code'];
-  const set = []; const vals = [];
-  for (const f of fields) if (f in req.body) { set.push(`${f}=?`); vals.push(req.body[f]); }
-  if (!set.length) return res.status(400).json({ error: 'no fields' });
-  vals.push(id);
+    const prod = await Product.findByPk(product_id);
+    if (!prod) return sendError(res, 404, 'Product not found');
 
-  const [r] = await pool.query(`UPDATE variants SET ${set.join(',')} WHERE id=?`, vals);
-  res.json({ updated: r.affectedRows });
-}
+    const exists = await ProductVariant.findOne({ where: ciColourWhere(product_id, colour) });
+    if (exists) return sendError(res, 409, 'Variant colour already exists for this product');
+
+    const row = await ProductVariant.create({
+      product_id,
+      colour,
+      image_url,
+      description: norm(description) || null,
+      dimensions: parseJsonMaybe(dimensions),
+      is_active: true,
+    });
+
+    res.status(201).json({ ok: true, data: row });
+  } catch (e) {
+    if (e.name === 'SequelizeUniqueConstraintError') {
+      return sendError(res, 409, 'Variant colour already exists for this product');
+    }
+    console.error('variants.create', e);
+    sendError(res, 500, 'Failed to create variant');
+  }
+};
+
+exports.update = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const row = await ProductVariant.findByPk(id);
+    if (!row) return sendError(res, 404, 'Variant not found');
+
+    const payload = { ...req.body };
+
+    if (payload.colour !== undefined) {
+      if (!norm(payload.colour)) return sendError(res, 400, 'colour cannot be empty');
+      const newColour = norm(payload.colour);
+      if (newColour.toLowerCase() !== row.colour.toLowerCase()) {
+        const dup = await ProductVariant.findOne({
+          where: { ...ciColourWhere(row.product_id, newColour), id: { [Op.ne]: row.id } },
+        });
+        if (dup) return sendError(res, 409, 'Variant colour already exists for this product');
+      }
+      payload.colour = newColour;
+    }
+
+    if (payload.image_key !== undefined || payload.image_url !== undefined) {
+      const newUrl = getImageUrlFromBody(payload);
+      if (!newUrl) return sendError(res, 400, 'image_key (or image_url) required when changing image');
+      payload.image_url = newUrl;
+      delete payload.image_key;
+    }
+
+    if (payload.description !== undefined) payload.description = norm(payload.description) || null;
+    if (payload.dimensions !== undefined) payload.dimensions = parseJsonMaybe(payload.dimensions);
+
+    await row.update(payload);
+    res.json({ ok: true, updated: 1 });
+  } catch (e) {
+    if (e.name === 'SequelizeUniqueConstraintError') {
+      return sendError(res, 409, 'Variant colour already exists for this product');
+    }
+    console.error('variants.update', e);
+    sendError(res, 500, 'Failed to update variant');
+  }
+};
+
+exports.toggleActive = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const row = await ProductVariant.findByPk(id);
+    if (!row) return sendError(res, 404, 'Variant not found');
+
+    const next = typeof req.body?.is_active === 'boolean' ? req.body.is_active : !row.is_active;
+    await row.update({ is_active: next });
+    res.json({ ok: true, id: row.id, is_active: next });
+  } catch (e) {
+    console.error('variants.toggleActive', e);
+    sendError(res, 500, 'Failed to toggle active');
+  }
+};

@@ -1,90 +1,238 @@
-import mysql from 'mysql2/promise';
-import { config } from '../config/index.js';
-import { emit } from '../utils/kafka.js';
+// services/product-service/controllers/products.js (Sequelize)
+const {
+  sequelize,
+  Product,
+  ProductVariant,
+  ProductUom,
+  Pricebook,
+  HsnGstMap,
+  ProductSupplierLink,
+  Sequelize,
+} = require('../models');
 
-const pool = mysql.createPool({
-  host: config.db.host,
-  port: config.db.port,
-  user: config.db.user,
-  password: config.db.pass,
-  database: config.db.name,
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0
-});
+const { Op } = Sequelize;
 
-export async function create(req, res) {
-  const { name, hsn_code, brand_id, category_id, default_cp, tax_type, product_metadata_id } = req.body;
-  if (!name) return res.status(400).json({ error: 'name is required' });
+// ---------- helpers ----------
+function sendError(res, status, message, extra = {}) {
+  return res.status(status).json({ ok: false, message, ...extra });
+}
+const isSixDigitHSN = v => typeof v === 'string' && /^\d{6}$/.test(v);
 
-  const [r] = await pool.query(
-    `INSERT INTO products (name, hsn_code, brand_id, category_id, default_cp, tax_type, product_metadata_id, status)
-     VALUES (?,?,?,?,?,?,?,'draft')`,
-    [name, hsn_code, brand_id, category_id, default_cp, tax_type, product_metadata_id]
-  );
-  res.status(201).json({ id: r.insertId });
+function ean13Checksum12(d12) {
+  let sum = 0;
+  for (let i = 0; i < 12; i++) {
+    const n = d12.charCodeAt(i) - 48;
+    sum += (i % 2 === 0) ? n : n * 3;
+  }
+  const mod = sum % 10;
+  return mod === 0 ? 0 : 10 - mod;
+}
+function genBarcode() {
+  let d12 = String(Math.floor(Math.random() * 9) + 1);
+  for (let i = 0; i < 11; i++) d12 += Math.floor(Math.random() * 10);
+  return d12 + ean13Checksum12(d12);
 }
 
-export async function list(req, res) {
-  const { q, brand_id, category_id, status } = req.query;
-  let sql = `SELECT p.*, b.name AS brand_name, c.name AS category_name
-               FROM products p
-               LEFT JOIN brands b ON b.id = p.brand_id
-               LEFT JOIN categories c ON c.id = p.category_id
-              WHERE 1=1`;
-  const params = [];
-  if (q) { sql += ' AND p.name LIKE ?'; params.push(`%${q}%`); }
-  if (brand_id) { sql += ' AND p.brand_id=?'; params.push(brand_id); }
-  if (category_id) { sql += ' AND p.category_id=?'; params.push(category_id); }
-  if (status) { sql += ' AND p.status=?'; params.push(status); }
-
-  const [rows] = await pool.query(sql, params);
-  res.json(rows);
+async function lookupGstRate(hsn_code) {
+  const row = await HsnGstMap.findOne({ where: { hsn_code: String(hsn_code) } });
+  return row?.gst_rate ?? null;
 }
 
-export async function get(req, res) {
-  const { id } = req.params;
-  const [[prod]] = await pool.query(`SELECT * FROM products WHERE id=?`, [id]);
-  if (!prod) return res.status(404).json({ error: 'Not found' });
+// ---------- controllers ----------
+exports.list = async (req, res) => {
+  try {
+    const { q, brand_id, category_id, department_id } = req.query;
+    const where = {};
+    if (q) where.name = { [Op.like]: `%${q}%` };
+    if (brand_id) where.brand_id = brand_id;
+    if (category_id) where.category_id = category_id;
+    if (department_id) where.department_id = department_id;
 
-  const [variants] = await pool.query(`SELECT * FROM variants WHERE product_id=?`, [id]);
-  const [rules] = await pool.query(`SELECT * FROM pricing_rules WHERE product_id=?`, [id]);
-  res.json({ ...prod, variants, pricing_rules: rules });
-}
+    const rows = await Product.findAll({ where, order: [['id', 'DESC']] });
+    res.json({ ok: true, data: rows });
+  } catch (e) {
+    console.error('products.list error:', e);
+    sendError(res, 500, 'Failed to list products');
+  }
+};
 
-export async function update(req, res) {
-  const { id } = req.params;
-  const fields = ['name','hsn_code','brand_id','category_id','default_cp','tax_type','product_metadata_id','status'];
-  const set = []; const vals = [];
-  for (const f of fields) if (f in req.body) { set.push(`${f}=?`); vals.push(req.body[f]); }
-  if (!set.length) return res.status(400).json({ error: 'no fields' });
-  vals.push(id);
+exports.get = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id)) return sendError(res, 400, 'Invalid id');
 
-  const [r] = await pool.query(`UPDATE products SET ${set.join(',')} WHERE id=?`, vals);
-  res.json({ updated: r.affectedRows });
-}
+    const prod = await Product.findByPk(id);
+    if (!prod) return sendError(res, 404, 'Product not found');
 
-export async function archive(req, res) {
-  const { id } = req.params;
-  const [r] = await pool.query(`UPDATE products SET status='archived' WHERE id=?`, [id]);
-  res.json({ archived: r.affectedRows });
-}
+    const [variants, uoms, prices, suppliers] = await Promise.all([
+      ProductVariant.findAll({ where: { product_id: id }, order: [['id', 'ASC']] }),
+      ProductUom.findAll({ where: { product_id: id }, order: [['id', 'ASC']] }),
+      Pricebook.findAll({ where: { product_id: id }, order: [['id', 'ASC']] }),
+      ProductSupplierLink.findAll({
+        attributes: ['supplier_id', 'is_primary'],
+        where: { product_id: id },
+        order: [['id', 'ASC']],
+      }),
+    ]);
 
-export async function publish(req, res) {
-  const { id } = req.params;
-  const [[p]] = await pool.query(`SELECT * FROM products WHERE id=?`, [id]);
-  if (!p) return res.status(404).json({ error: 'Not found' });
+    res.json({ ok: true, data: { ...prod.toJSON(), variants, uoms, pricebook: prices, suppliers } });
+  } catch (e) {
+    console.error('products.get error:', e);
+    sendError(res, 500, 'Failed to fetch product');
+  }
+};
 
-  if (p.status !== 'active') await pool.query(`UPDATE products SET status='active' WHERE id=?`, [id]);
+exports.create = async (req, res) => {
+  try {
+    const {
+      name,
+      barcode,
+      shortcut_code,
+      size,
+      product_group,
+      department_id,
+      category_id,
+      brand_id,
+      hsn_code,
+      base_uom,
+    } = req.body || {};
 
-  await emit('ProductCreated', {
-    id: p.id,
-    name: p.name,
-    brand_id: p.brand_id,
-    category_id: p.category_id,
-    hsn_code: p.hsn_code,
-    tax_type: p.tax_type
-  });
+    if (!name) return sendError(res, 400, 'name is required');
+    if (!isSixDigitHSN(String(hsn_code || ''))) return sendError(res, 400, 'hsn_code must be 6 digits');
 
-  res.json({ status: 'active', emitted: 'ProductCreated' });
-}
+    // soft duplicate check (name+brand+category) → warn (409)
+    const dup = await Product.findOne({ where: { name, brand_id, category_id } });
+    if (dup) return sendError(res, 409, 'Possible duplicate (name+brand+category)', { duplicate_of: dup.id });
+
+    const gst_rate = await lookupGstRate(String(hsn_code));
+    if (gst_rate == null) return sendError(res, 400, 'GST rate not found for provided HSN code');
+
+    let finalBarcode = (barcode || '').trim();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        if (!finalBarcode) finalBarcode = genBarcode();
+        const row = await Product.create({
+          barcode: finalBarcode,
+          name,
+          shortcut_code: shortcut_code || null,
+          size: size || null,
+          product_group: product_group || null,
+          department_id: department_id || null,
+          category_id: category_id || null,
+          brand_id: brand_id || null,
+          hsn_code: String(hsn_code),
+          gst_rate,
+          base_uom: base_uom || 'NOS',
+        });
+        return res.status(201).json({ ok: true, id: row.id, barcode: row.barcode });
+      } catch (e) {
+        // retry on unique barcode collision
+        if (e.name === 'SequelizeUniqueConstraintError' && e.errors?.some(er => er.path === 'barcode')) {
+          finalBarcode = '';
+          continue;
+        }
+        throw e;
+      }
+    }
+    return sendError(res, 500, 'Failed to generate unique barcode');
+  } catch (e) {
+    console.error('products.create error:', e);
+    sendError(res, 500, 'Failed to create product');
+  }
+};
+
+exports.update = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id)) return sendError(res, 400, 'Invalid id');
+
+    const prod = await Product.findByPk(id);
+    if (!prod) return sendError(res, 404, 'Product not found');
+
+    const payload = { ...req.body };
+
+    // if HSN changes, validate + refresh GST
+    if (payload.hasOwnProperty('hsn_code')) {
+      const hc = String(payload.hsn_code || '');
+      if (!isSixDigitHSN(hc)) return sendError(res, 400, 'hsn_code must be 6 digits');
+      const rate = await lookupGstRate(hc);
+      if (rate == null) return sendError(res, 400, 'GST rate not found for provided HSN code');
+      payload.hsn_code = hc;
+      payload.gst_rate = rate;
+    }
+
+    // prevent setting empty strings on nullable columns
+    ['shortcut_code','size','product_group'].forEach(k => {
+      if (payload[k] === '') payload[k] = null;
+    });
+
+    await prod.update(payload);
+    res.json({ ok: true, updated: 1 });
+  } catch (e) {
+    if (e.name === 'SequelizeUniqueConstraintError') {
+      return sendError(res, 409, 'Duplicate value (likely barcode or shortcut_code)');
+    }
+    console.error('products.update error:', e);
+    sendError(res, 500, 'Failed to update product');
+  }
+};
+
+exports.archive = async (_req, res) => {
+  // You’re hiding at variant level; leave this as a no-op message.
+  res.json({ ok: true, message: 'Variant-level hide is active; product archive is not implemented.' });
+};
+
+exports.publish = async (_req, res) => {
+  // Placeholder (no Kafka right now)
+  res.json({ ok: true, emitted: false });
+};
+
+// ---------- supplier links under product ----------
+exports.getSuppliers = async (req, res) => {
+  try {
+    const product_id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(product_id)) return sendError(res, 400, 'Invalid id');
+
+    const rows = await ProductSupplierLink.findAll({
+      attributes: ['supplier_id', 'is_primary'],
+      where: { product_id },
+      order: [['id', 'ASC']],
+    });
+    res.json({ ok: true, data: rows });
+  } catch (e) {
+    console.error('products.getSuppliers error:', e);
+    sendError(res, 500, 'Failed to fetch product suppliers');
+  }
+};
+
+exports.setSuppliers = async (req, res) => {
+  const t = await sequelize.transaction();
+  try {
+    const product_id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(product_id)) {
+      await t.rollback();
+      return sendError(res, 400, 'Invalid id');
+    }
+
+    const supplier_ids = Array.isArray(req.body?.supplier_ids) ? req.body.supplier_ids : [];
+    const primary_id = req.body?.primary_id ?? null;
+
+    await ProductSupplierLink.destroy({ where: { product_id }, transaction: t });
+
+    if (supplier_ids.length) {
+      const rows = supplier_ids.map(sid => ({
+        product_id,
+        supplier_id: sid,
+        is_primary: Number(sid) === Number(primary_id),
+      }));
+      await ProductSupplierLink.bulkCreate(rows, { transaction: t });
+    }
+
+    await t.commit();
+    res.json({ ok: true, saved: supplier_ids.length, primary_id: primary_id || null });
+  } catch (e) {
+    try { await t.rollback(); } catch (_) {}
+    console.error('products.setSuppliers error:', e);
+    sendError(res, 500, 'Failed to set suppliers');
+  }
+};

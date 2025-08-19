@@ -10,6 +10,8 @@ import globalBackendRoutes from './routes/global.backend.routes.js';
 import purchaseRoutes from './routes/purchase.backend.routes.js';
 import logger from './middleware/logger.js';
 import supplierBackendRoutes from './routes/supplier.backend.routes.js';
+import productBackendRoutes from './routes/product.backend.routes.js';
+import mediaRoutes from './routes/media.routes.js';
 
 dotenv.config({ path: '/app/env/.env' });
 console.log(`🔐 JWT_SECRET: ${process.env.JWT_SECRET ? '✅' : '❌ Missing'}`);
@@ -53,6 +55,10 @@ app.use('/login', authRoutes);
 app.use('/usermanagement', userBackendRoutes);
 app.use('/global', globalBackendRoutes);
 app.use('/supplier', supplierBackendRoutes);
+app.use('/product', productBackendRoutes);
+
+//media routes
+app.use('/product', mediaRoutes);   
 
 // 404 + error handlers
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));

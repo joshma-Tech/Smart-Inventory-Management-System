@@ -1,15 +1,16 @@
-// services/product-service/src/db.js (ESM)
-import mysql from 'mysql2/promise';
-import dotenv from 'dotenv';
+// services/product-service/config/db.js
+const mysql = require('mysql2/promise');
+require('dotenv').config({ path: '/app/env/.env' });
 
-dotenv.config({ path: '/app/env/.env' });
+// allow either PRODUCT_DB_* or USER_DB_* (your env shows USER_DB_*)
+const env = (a, b) => process.env[a] ?? process.env[b];
 
 const pool = mysql.createPool({
-  host: process.env.PRODUCT_DB_HOST,
-  port: Number(process.env.PRODUCT_DB_PORT) || 3306,
-  user: process.env.PRODUCT_DB_USER,
-  password: process.env.PRODUCT_DB_PASS,
-  database: process.env.PRODUCT_DB_NAME,
+  host: env('PRODUCT_DB_HOST', 'USER_DB_HOST') || 'product-mysql',
+  port: Number(env('PRODUCT_DB_PORT', 'USER_DB_PORT')) || 3306,
+  user: env('PRODUCT_DB_USER', 'USER_DB_USER'),
+  password: env('PRODUCT_DB_PASS', 'USER_DB_PASS'),
+  database: env('PRODUCT_DB_NAME', 'USER_DB_NAME'),
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
@@ -17,20 +18,26 @@ const pool = mysql.createPool({
   decimalNumbers: true,
 });
 
-(async () => {
-  try {
-    const conn = await pool.getConnection();
-    await conn.query('SELECT 1');
-    conn.release();
-    console.log(
-      `✅ MySQL connected: ${process.env.PRODUCT_DB_HOST}:${process.env.PRODUCT_DB_PORT} / ${process.env.PRODUCT_DB_NAME}`
-    );
-  } catch (err) {
-    console.error('❌ MySQL connection failed:', err.message);
-    process.exit(1);
-  }
-})();
+// startup ping
+if (process.env.NODE_ENV !== 'test') {
+  (async () => {
+    try {
+      const conn = await pool.getConnection();
+      await conn.query('SELECT 1');
+      conn.release();
+      console.log(`✅ MySQL connected: ${
+        env('PRODUCT_DB_HOST','USER_DB_HOST')
+      }:${
+        env('PRODUCT_DB_PORT','USER_DB_PORT') || 3306
+      } / ${env('PRODUCT_DB_NAME','USER_DB_NAME')}`);
+    } catch (err) {
+      console.error('❌ MySQL connection failed:', err.message);
+      process.exit(1);
+    }
+  })();
+}
 
+// graceful shutdown
 const closePool = async () => {
   try {
     await pool.end();
@@ -44,4 +51,4 @@ const closePool = async () => {
 process.on('SIGINT', closePool);
 process.on('SIGTERM', closePool);
 
-export default pool;
+module.exports = pool;

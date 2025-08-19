@@ -63,11 +63,19 @@ services:
       - auth-login-service
       - user-management-service
       - purchase-backend
+      - product-service
     environment:
       - NODE_ENV=development
       - AUTH_SERVICE_URL=http://auth-login-service:3000
       - USER_MGMT_URL=http://user-management-service:3200
       - PURCHASE_URL=http://purchase-backend:3330
+      - PRODUCT_URL=http://product-service:3001  
+      - MINIO_ENDPOINT=http://minio:9000
+      - MINIO_ACCESS_KEY=sims
+      - MINIO_SECRET_KEY=simssecret
+      - MINIO_BUCKET=product-images
+      - MINIO_USE_SSL=false
+      - MINIO_REGION=us-east-1
     volumes:
       - ./services/api-gateway-service:/app
       - usb-root_setup_env:/app/env
@@ -226,8 +234,8 @@ services:
     container_name: product-service
     build:
       context: ./services/product-service
-    ports:
-      - "3001:3001"
+    expose:
+      - "3001"
     restart: unless-stopped
     depends_on:
       - product-mysql
@@ -235,6 +243,63 @@ services:
       - product-service_env:/app/env           # holds /app/env/.env
     networks:
       - sims-network
+  
+  # --- MINIO (S3-compatible object storage) ---
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin@0279003311
+    volumes:
+      - minio-data:/data
+    networks:
+      - sims-network
+    ports:
+      - "9001:9001"      # Web console on host
+    expose:
+      - "9000"           # S3 API (internal only)
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: minio-init
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: "minioadmin"
+      MINIO_ROOT_PASSWORD: "minioadmin@0279003311"
+      APP_USER: "sims"
+      APP_PASS: "simssecret"
+      BUCKET: "product-images"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        echo "⏳ waiting for MinIO..."
+        until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"; do
+          echo "… not ready, retrying in 2s"; sleep 2
+        done
+
+        echo "🔍 waiting for admin API..."
+        until mc admin info local >/dev/null 2>&1; do
+          echo "… admin not ready yet"; sleep 2
+        done
+
+        echo "👤 ensuring app user…"
+        mc admin user add local "$$APP_USER" "$$APP_PASS" || true
+        mc admin policy attach local --user "$$APP_USER" readwrite || true
+
+        echo "🪣 ensuring bucket…"
+        mc mb --ignore-existing local/"$$BUCKET" || true
+
+        echo "🧩 enabling versioning…"
+        mc version enable local/"$$BUCKET" || true
+
+        echo "✅ init done."
+    networks:
+      - sims-network
+    restart: "no"
 
 #env voulume folders
 volumes:
@@ -251,7 +316,8 @@ volumes:
 
   supplier_env:               
     external: true
- 
+  minio-data:   
+   driver: local
  #database voulme folders
   user-mysql-data:
   product-mysql-data:

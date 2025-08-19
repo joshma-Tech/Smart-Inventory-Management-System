@@ -1,19 +1,23 @@
+# services/product-service/Dockerfile
 FROM node:20
+
+# App dir
 WORKDIR /app
 
-# 1) Install deps first (better layer cache)
+# Install deps (includes devDependencies so sequelize-cli is available)
 COPY package*.json ./
-# If sequelize-cli is in dependencies, this includes it:
-RUN npm install --production
+RUN npm install
 
-# 2) Copy the rest of the app
+# Copy source
 COPY . .
 
-# 3) Handle Windows line endings & make entrypoint executable
+# Entrypoint: normalize line-endings + make executable
 RUN apt-get update && apt-get install -y dos2unix && rm -rf /var/lib/apt/lists/* \
- && dos2unix /app/docker-entrypoint.sh \
- && chmod +x /app/docker-entrypoint.sh
+  && dos2unix /app/docker-entrypoint.sh \
+  && chmod +x /app/docker-entrypoint.sh
 
-# 4) Expose service port and start via entrypoint
+# Expose service port
 EXPOSE 3001
+
+# Start via entrypoint (wait → migrate → start server)
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
