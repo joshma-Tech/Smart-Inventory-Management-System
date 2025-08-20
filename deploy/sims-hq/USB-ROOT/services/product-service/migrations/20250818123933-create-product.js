@@ -38,15 +38,9 @@ module.exports = {
       },
     });
 
-    // FK to local map: ensure HSN exists
-    await queryInterface.addConstraint('products', {
-      fields: ['hsn_code'],
-      type: 'foreign key',
-      name: 'fk_products_hsn',
-      references: { table: 'hsn_gst_map', field: 'hsn_code' },
-      onUpdate: 'RESTRICT',
-      onDelete: 'RESTRICT',
-    });
+    // (Removed the FK to hsn_gst_map because that table is versioned)
+    // Optional: add an index on hsn_code for filters/lookups
+    await queryInterface.addIndex('products', ['hsn_code'], { name: 'idx_products_hsn_code' });
 
     // Indexes for filters & duplicate soft-check
     await queryInterface.addIndex('products', ['brand_id'], { name: 'idx_products_brand' });
@@ -60,7 +54,7 @@ module.exports = {
     await queryInterface.removeIndex('products', 'idx_products_category').catch(() => {});
     await queryInterface.removeIndex('products', 'idx_products_department').catch(() => {});
     await queryInterface.removeIndex('products', 'idx_products_brand').catch(() => {});
-    await queryInterface.removeConstraint('products', 'fk_products_hsn').catch(() => {});
+    await queryInterface.removeIndex('products', 'idx_products_hsn_code').catch(() => {});
     await queryInterface.dropTable('products');
     // (MySQL drops ENUM with table; if Postgres, you'd also drop the enum type here)
   },

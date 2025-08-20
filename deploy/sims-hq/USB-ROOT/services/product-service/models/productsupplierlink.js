@@ -1,24 +1,25 @@
 'use strict';
-const {
-  Model
-} = require('sequelize');
+const { Model } = require('sequelize');
+
 module.exports = (sequelize, DataTypes) => {
   class ProductSupplierLink extends Model {
-    /**
-     * Helper method for defining associations.
-     * This method is not a part of Sequelize lifecycle.
-     * The `models/index` file will call this method automatically.
-     */
-    static associate(models) {
-      // define association here
-    }
+    static associate(_models) {}
   }
-  ProductSupplierLink.init({
-    product_id: DataTypes.INTEGER,
-    supplier_id: DataTypes.INTEGER
-  }, {
-    sequelize,
-    modelName: 'ProductSupplierLink',
-  });
+
+  ProductSupplierLink.init(
+    {
+      product_id:  { type: DataTypes.INTEGER, allowNull: false },
+      supplier_id: { type: DataTypes.INTEGER, allowNull: false }, // external ID from supplier-service
+      is_primary:  { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false }, // NEW
+    },
+    {
+      sequelize,
+      modelName: 'ProductSupplierLink',
+      tableName: 'product_supplier_links',
+      freezeTableName: true,
+      timestamps: true,
+    }
+  );
+
   return ProductSupplierLink;
 };

@@ -33,8 +33,16 @@ function genBarcode() {
   return d12 + ean13Checksum12(d12);
 }
 
-async function lookupGstRate(hsn_code) {
-  const row = await HsnGstMap.findOne({ where: { hsn_code: String(hsn_code) } });
+async function lookupGstRate(hsn_code, onDate = new Date()) {
+  const d = (onDate instanceof Date) ? onDate.toISOString().slice(0,10) : String(onDate).slice(0,10);
+  const row = await HsnGstMap.findOne({
+    where: {
+      hsn_code: String(hsn_code),
+      effective_from: { [Op.lte]: d },
+      [Op.or]: [{ effective_to: null }, { effective_to: { [Op.gte]: d } }],
+    },
+    order: [['effective_from', 'DESC']],
+  });
   return row?.gst_rate ?? null;
 }
 
@@ -67,7 +75,10 @@ exports.get = async (req, res) => {
     const [variants, uoms, prices, suppliers] = await Promise.all([
       ProductVariant.findAll({ where: { product_id: id }, order: [['id', 'ASC']] }),
       ProductUom.findAll({ where: { product_id: id }, order: [['id', 'ASC']] }),
-      Pricebook.findAll({ where: { product_id: id }, order: [['id', 'ASC']] }),
+     Pricebook.findAll({
+  where: { product_id: id },
+  order: [['variant_id','ASC'], ['sell_uom','ASC'], ['effective_from','DESC']],
+}),
       ProductSupplierLink.findAll({
         attributes: ['supplier_id', 'is_primary'],
         where: { product_id: id },
@@ -100,11 +111,16 @@ exports.create = async (req, res) => {
     if (!name) return sendError(res, 400, 'name is required');
     if (!isSixDigitHSN(String(hsn_code || ''))) return sendError(res, 400, 'hsn_code must be 6 digits');
 
+    // NEW: enforce NOT NULL foreign keys at API level
+    if (department_id == null) return sendError(res, 400, 'department_id is required');
+    if (category_id == null)  return sendError(res, 400, 'category_id is required');
+    if (brand_id == null)     return sendError(res, 400, 'brand_id is required');
+
     // soft duplicate check (name+brand+category) → warn (409)
     const dup = await Product.findOne({ where: { name, brand_id, category_id } });
     if (dup) return sendError(res, 409, 'Possible duplicate (name+brand+category)', { duplicate_of: dup.id });
 
-    const gst_rate = await lookupGstRate(String(hsn_code));
+    const gst_rate = await lookupGstRate(String(hsn_code), new Date());
     if (gst_rate == null) return sendError(res, 400, 'GST rate not found for provided HSN code');
 
     let finalBarcode = (barcode || '').trim();
@@ -117,9 +133,12 @@ exports.create = async (req, res) => {
           shortcut_code: shortcut_code || null,
           size: size || null,
           product_group: product_group || null,
-          department_id: department_id || null,
-          category_id: category_id || null,
-          brand_id: brand_id || null,
+
+          // use ?? so valid 0/falsey numbers are not turned into null
+          department_id: department_id ?? null,
+          category_id:  category_id  ?? null,
+          brand_id:     brand_id     ?? null,
+
           hsn_code: String(hsn_code),
           gst_rate,
           base_uom: base_uom || 'NOS',
@@ -155,7 +174,7 @@ exports.update = async (req, res) => {
     if (payload.hasOwnProperty('hsn_code')) {
       const hc = String(payload.hsn_code || '');
       if (!isSixDigitHSN(hc)) return sendError(res, 400, 'hsn_code must be 6 digits');
-      const rate = await lookupGstRate(hc);
+      const rate = await lookupGstRate(hc, new Date());
       if (rate == null) return sendError(res, 400, 'GST rate not found for provided HSN code');
       payload.hsn_code = hc;
       payload.gst_rate = rate;

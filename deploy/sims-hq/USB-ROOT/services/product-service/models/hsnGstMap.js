@@ -8,9 +8,14 @@ module.exports = (sequelize, DataTypes) => {
 
   HsnGstMap.init(
     {
-      hsn_code: { type: DataTypes.CHAR(6), allowNull: false, primaryKey: true },
+      id: { type: DataTypes.INTEGER, allowNull: false, autoIncrement: true, primaryKey: true },
+
+      hsn_code: { type: DataTypes.CHAR(6), allowNull: false },
       gst_rate: { type: DataTypes.DECIMAL(5, 2), allowNull: false },
-      description: { type: DataTypes.STRING(255), allowNull: true }, // NEW
+      description: { type: DataTypes.STRING(255), allowNull: true },
+
+      effective_from: { type: DataTypes.DATEONLY, allowNull: false },
+      effective_to:   { type: DataTypes.DATEONLY, allowNull: true },
     },
     {
       sequelize,
