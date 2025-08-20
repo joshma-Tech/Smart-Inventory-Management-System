@@ -195,6 +195,7 @@ services:
       - api-gateway-service
       - user-frontend
       - supplier-frontend
+      - product-frontend
     networks:
       - sims-network
   
@@ -243,7 +244,18 @@ services:
       - product-service_env:/app/env           # holds /app/env/.env
     networks:
       - sims-network
-  
+
+  # --- PRODUCT FRONTEND (microfrontend) ---
+  product-frontend:
+    build: ./services/product-frontend
+    container_name: product-frontend
+    ports:
+      - "5178:80"          # unique host port for product UI
+    depends_on:
+      - api-gateway-service
+    networks:
+      - sims-network
+
   # --- MINIO (S3-compatible object storage) ---
   minio:
     image: minio/minio:latest

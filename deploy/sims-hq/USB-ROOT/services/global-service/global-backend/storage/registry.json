@@ -21,6 +21,19 @@
         "component": "PermissionsPage",
         "permissions": ["permission.view"]
       }
+      
     ]
-  }
+  },
+  {
+  "name": "product-management",
+  "displayName": "Product Management",
+  "description": "Catalogue, registration and HSN/GST tools",
+  "icon": "box",
+  "version": "1.0.0",
+  "routes": [
+    { "path": "/products",          "component": "ProductCataloguePage", "permissions": ["product.list"] },
+    { "path": "/products/register", "component": "ProductRegisterPage",  "permissions": ["product.create"] },
+    { "path": "/hsn",               "component": "HsnGstPage",           "permissions": ["hsn.view"] }
+  ]
+}
 ]

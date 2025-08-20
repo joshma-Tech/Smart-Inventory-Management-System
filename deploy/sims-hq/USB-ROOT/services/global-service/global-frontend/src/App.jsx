@@ -7,10 +7,15 @@ import Dashboard from './pages/dashboard.jsx';
 import Users from './pages/users.jsx';
 import Designations from './pages/designations.jsx';
 import Permissions from './pages/permissions.jsx';
-import './index.css';
 import PermissionPopup from './system/PermissionPopup.jsx';
+import './index.css';
 
+// Product pages are local wrappers that lazy-load the remote inside themselves
+import ProductCatalogue from './pages/productCatalogue.jsx';
+import ProductRegister from './pages/productRegister.jsx';
+import HsnGst from './pages/hsnGst.jsx';
 
+// Supplier page: importing remote directly (no local wrapper)
 const Suppliers = lazy(() => import('supplier_app/SuppliersPage'));
 
 export default function App() {
@@ -57,8 +62,8 @@ export default function App() {
 
   return (
     <BrowserRouter>
-    {/* Global 403 catcher dialog */}
-     <PermissionPopup />
+      {/* Global 403 catcher dialog */}
+      <PermissionPopup />
       <Routes>
         <Route
           element={
@@ -77,7 +82,7 @@ export default function App() {
           <Route path="/designations" element={<Designations />} />
           <Route path="/permissions" element={<Permissions />} />
 
-          {/* Supplier MF page */}
+          {/* Supplier MF page (direct remote) */}
           <Route
             path="/suppliers"
             element={
@@ -86,6 +91,11 @@ export default function App() {
               </Suspense>
             }
           />
+
+          {/* Product MF pages (via local wrappers) */}
+          <Route path="/products" element={<ProductCatalogue />} />
+          <Route path="/products/register" element={<ProductRegister />} />
+          <Route path="/hsn-gst" element={<HsnGst />} />
 
           <Route path="*" element={<div className="p-4">Not found</div>} />
         </Route>

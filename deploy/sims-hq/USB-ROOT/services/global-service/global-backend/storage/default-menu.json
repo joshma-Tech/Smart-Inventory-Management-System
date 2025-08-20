@@ -24,5 +24,16 @@
     "children": [
       { "label": "Supplier", "route": "/suppliers", "permissions": ["supplier.list"] }
     ]
-  }
+  },
+
+  {
+  "label": "Product Management",
+  "icon": "box",
+  "permissions": ["product.list"],
+  "children": [
+    { "label": "Catalogue", "route": "/products",            "permissions": ["product.list"] },
+    { "label": "Register",  "route": "/products/register",   "permissions": ["product.create"] },
+    { "label": "HSN / GST", "route": "/hsn",                 "permissions": ["hsn.view"] }
+  ]
+}
 ]

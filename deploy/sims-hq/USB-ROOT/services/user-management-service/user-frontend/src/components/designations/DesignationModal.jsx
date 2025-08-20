@@ -1,29 +1,73 @@
 import { useEffect, useMemo, useState } from 'react';
 
 // Parse "service.verb" → { resource, action } with tolerant aliases.
-// resource = FIRST token, action = LAST token.
-// Aliases:
-//  - list/read/view_all → view
-//  - update/assign      → edit
-//  - disable/remove/destroy → delete
+// - resource = FIRST token
+// - action   = LAST token (normalized)
+// - hyphens/spaces → underscores (e.g., export-csv → export_csv)
 function splitPermName(name = '') {
   const parts = String(name).trim().toLowerCase().split('.');
   if (!parts.length) return {};
-  const resource  = (parts[0] || '').trim();
-  const rawAction = (parts[parts.length - 1] || '').trim();
+  const resource = (parts[0] || '').trim();
+  let action = (parts[parts.length - 1] || '').trim().replace(/[-\s]+/g, '_');
 
   const alias = {
+    // --- VIEW/READ ---
+    view: 'view',
     list: 'view',
     read: 'view',
+    get: 'view',
+    fetch: 'view',
+    show: 'view',
     view_all: 'view',
+
+    // --- CREATE ---
+    create: 'create',
+    add: 'create',
+    new: 'create',
+    import: 'create',
+    upload: 'create',
+    generate: 'create',
+    issue: 'create',
+
+    // --- EDIT/UPDATE ---
+    edit: 'edit',
     update: 'edit',
+    patch: 'edit',
+    set: 'edit',
     assign: 'edit',
-    disable: 'delete',
+    link: 'edit',
+    unlink: 'edit',
+    map: 'edit',
+    unmap: 'edit',
+    activate: 'edit',
+    deactivate: 'edit',
+    toggle: 'edit',
+    publish: 'edit',
+    unpublish: 'edit',
+    approve: 'edit',
+    reject: 'edit',
+    restore: 'edit',
+    sync: 'edit',
+    recalc: 'edit',
+
+    // --- DELETE ---
+    delete: 'delete',
     remove: 'delete',
     destroy: 'delete',
+    archive: 'delete',
+    disable: 'delete',
+    cancel: 'delete',
+    purge: 'delete',
+
+    // --- EXPORT ---
+    export: 'export',
+    download: 'export',
+    print: 'export',
+    export_csv: 'export',
+    export_pdf: 'export',
   };
 
-  const action = alias[rawAction] || rawAction;
+  action = alias[action] || action; // already canonical? keep it
   return (resource && action) ? { resource, action } : {};
 }
 
@@ -61,7 +105,6 @@ export default function DesignationModal({
       if (!bucket[action].includes(p.id)) bucket[action].push(p.id);
     }
 
-    // Sorted rows by resource name
     return Array.from(by.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([resource, actions]) => ({ resource, actions }));
@@ -102,8 +145,7 @@ export default function DesignationModal({
     });
   };
 
-  // Normalize before save:
-  // If *any* ID in a cell is selected, include *all* IDs for that cell.
+  // Normalize before save: if any ID in a cell is selected, include all IDs for that cell.
   const handleSubmit = async (e) => {
     e?.preventDefault?.();
     const trimmed = name.trim();

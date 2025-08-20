@@ -27,11 +27,14 @@ const ORIGINS = new Set([
   'http://localhost:5175',
   'http://localhost:5176',
   'http://localhost:5177',
+  'http://localhost:5178',
   `http://${LAN}:5173`,
   `http://${LAN}:5174`,
   `http://${LAN}:5175`,
   `http://${LAN}:5176`,
   `http://${LAN}:5177`,
+  `http://${LAN}:5178`,
+  
 ]);
 
 app.use(cors({
