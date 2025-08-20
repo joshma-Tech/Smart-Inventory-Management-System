@@ -1,4 +1,4 @@
-// src/api/product.js
+// src/api.js
 const proto = window.location.protocol;      // "http:" or "https:"
 const host  = window.location.hostname;      // localhost or LAN IP
 
@@ -106,15 +106,23 @@ export const updatePricebook = (productId, data) =>
 /* =======================
    HSN / GST MAP
    ======================= */
-export const listHSN = () => req(`/hsn-gst`);
-export const getHSN  = (hsn) => req(`/hsn-gst/${encodeURIComponent(hsn)}`);
+export const listHSN = (q) =>
+  req(`/hsn-gst${q ? `?${new URLSearchParams({ q }).toString()}` : ''}`);
+
+export const getHSN  = (hsn) =>
+  req(`/hsn-gst/${encodeURIComponent(hsn)}`);
+
 export const createHSN = (data) =>
   req(`/hsn-gst`, { method: 'POST', body: JSON.stringify(data) });
+
 export const updateHSN = (hsn, data) =>
   req(`/hsn-gst/${encodeURIComponent(hsn)}`, { method: 'PUT', body: JSON.stringify(data) });
-export const deleteHSN = (hsn) =>
-  req(`/hsn-gst/${encodeURIComponent(hsn)}`, { method: 'DELETE' });
 
+// NEW: delete a specific schedule row (needs effective_from)
+export const deleteHSNSchedule = (hsn, effective_from) =>
+  req(`/hsn-gst/${encodeURIComponent(hsn)}?${new URLSearchParams({ effective_from }).toString()}`, {
+    method: 'DELETE'
+  });
 /* =======================
    MEDIA (via API Gateway)
    ======================= */
