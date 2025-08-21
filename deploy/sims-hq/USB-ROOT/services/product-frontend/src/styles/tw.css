@@ -1,0 +1,6 @@
+@import "tailwindcss";
+/* if you’re on Tailwind v3, use:
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+*/

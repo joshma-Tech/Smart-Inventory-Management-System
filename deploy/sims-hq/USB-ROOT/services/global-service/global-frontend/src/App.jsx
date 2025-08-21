@@ -95,7 +95,7 @@ export default function App() {
           {/* Product MF pages (via local wrappers) */}
           <Route path="/products" element={<ProductCatalogue />} />
           <Route path="/products/register" element={<ProductRegister />} />
-          <Route path="/hsn-gst" element={<HsnGst />} />
+          <Route path="/hsn" element={<HsnGst />} />
 
           <Route path="*" element={<div className="p-4">Not found</div>} />
         </Route>

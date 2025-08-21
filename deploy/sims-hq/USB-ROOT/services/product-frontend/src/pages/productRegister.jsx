@@ -15,16 +15,14 @@ export default function ProductRegisterPage() {
     e.preventDefault();
     setBusy(true); setMsg('');
     try {
-      // 1) create minimal product
-      const prod = await createProduct({ name, code });
+      const prod = await createProduct({ name, code }); // sample payload (connectivity)
       const product_id = prod?.data?.id || prod?.id;
 
-      // 2) (optional) create a first variant with uploaded image
       if (product_id && colour && imgKey) {
         await createVariant({
           product_id,
           colour,
-          image_url: imgKey, // store the S3 key; render via gateway /product/media/<key>
+          image_url: imgKey, // sample; in real flow prefer image_key on backend
         });
       }
       setMsg('Saved!');
@@ -37,22 +35,24 @@ export default function ProductRegisterPage() {
   }
 
   return (
-    <div className="p-4">
+    <div className="prod-scope p-4">
       <PageHeader title="Register Product" />
-      <form onSubmit={onSubmit} className="grid gap-4 max-w-lg">
-        <label className="grid gap-1">
+      {/* explicit one-column layout (no auto grid) */}
+      <form onSubmit={onSubmit} className="grid grid-cols-1 gap-4 max-w-2xl">
+        <label className="grid grid-cols-1 gap-1">
           <span className="text-sm">Name</span>
           <input className="border rounded px-2 py-1" value={name} onChange={e=>setName(e.target.value)} required />
         </label>
 
-        <label className="grid gap-1">
+        <label className="grid grid-cols-1 gap-1">
           <span className="text-sm">Code / SKU</span>
           <input className="border rounded px-2 py-1" value={code} onChange={e=>setCode(e.target.value)} />
         </label>
 
-        <div className="border rounded p-3 space-y-3">
+        {/* variant section also forced to one column */}
+        <div className="border rounded p-3 grid grid-cols-1 gap-3">
           <div className="font-medium text-sm">First Variant (optional)</div>
-          <label className="grid gap-1">
+          <label className="grid grid-cols-1 gap-1">
             <span className="text-sm">Colour</span>
             <input className="border rounded px-2 py-1" value={colour} onChange={e=>setColour(e.target.value)} />
           </label>

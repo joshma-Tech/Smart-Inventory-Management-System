@@ -1,21 +1,13 @@
 :root{
-  --prod-black:#111827;
-  --prod-border:#e5e7eb;
-  --prod-muted:#6b7280;
-  --prod-bg:#ffffff;
-  --prod-shadow:0 16px 40px rgba(0,0,0,.12);
+  --prod-black:#111827; --prod-border:#e5e7eb; --prod-muted:#6b7280;
+  --prod-bg:#ffffff; --prod-shadow:0 16px 40px rgba(0,0,0,.12);
 }
 
-/* Bridge global tokens you might reuse */
-:root{
-  --um-black:  var(--prod-black);
-  --um-border: var(--prod-border);
-  --um-muted:  var(--prod-muted);
-  --um-bg:     var(--prod-bg);
-  --um-shadow: var(--prod-shadow);
-}
+/* Scoped isolation so host CSS can't change layout */
+.prod-scope form { display:grid; grid-auto-flow:row; }
+.prod-scope .grid { grid-auto-flow:row; }
+.prod-scope label { display:block; }
+.prod-scope input, .prod-scope select, .prod-scope textarea { width:100%; }
 
-/* Guard basics */
-.prod-scope table { border-collapse: separate; border-spacing: 0; }
-.prod-scope .btn { display:inline-flex; align-items:center; gap:8px; padding:10px 14px; border:1px solid var(--prod-border); border-radius:10px; background:#fff; }
-.prod-scope .btn.primary { background: var(--prod-black); color:#fff; }
+/* optional helpers */
+.prod-scope .variant-box { display:grid; grid-auto-flow:row; gap:12px; }
