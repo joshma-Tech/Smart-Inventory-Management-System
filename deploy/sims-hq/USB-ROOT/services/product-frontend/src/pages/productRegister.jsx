@@ -1,70 +1,72 @@
-import { useState } from 'react';
-import PageHeader from '../components/PageHeader';
-import MediaUploader from '../components/MediaUploader';
-import { createProduct, createVariant } from '../api';
+// src/pages/productRegister.jsx
+import { useMemo, useState } from 'react';
+import IntroCard from '../components/IntroCard.jsx';
+import WizardStepper from '../components/WizardStepper.jsx';
+import StepIdentity from '../components/StepIdentity.jsx';
+import StepUom from '../components/StepUom.jsx';
+import StepVariant from '../components/StepVariant.jsx';
+import PriceEditor from '../components/PriceEditor.jsx';
+import '../styles/product.css';
 
 export default function ProductRegisterPage() {
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [colour, setColour] = useState('');
-  const [imgKey, setImgKey] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
+  const [started, setStarted] = useState(false);
+  const [product, setProduct] = useState(null);
+  const [step, setStep] = useState(0);
 
-  async function onSubmit(e) {
-    e.preventDefault();
-    setBusy(true); setMsg('');
-    try {
-      const prod = await createProduct({ name, code }); // sample payload (connectivity)
-      const product_id = prod?.data?.id || prod?.id;
+  const steps = useMemo(() => ([
+    { key: 'identity', label: 'Identity' },
+    { key: 'variant',  label: 'Variant' },
+    { key: 'uom',      label: 'UOM' },
+    { key: 'prices',   label: 'Pricebook' },
+  ]), []);
 
-      if (product_id && colour && imgKey) {
-        await createVariant({
-          product_id,
-          colour,
-          image_url: imgKey, // sample; in real flow prefer image_key on backend
-        });
-      }
-      setMsg('Saved!');
-      setName(''); setCode(''); setColour(''); setImgKey('');
-    } catch (e2) {
-      setMsg(e2.message || 'Failed to save');
-    } finally {
-      setBusy(false);
-    }
-  }
+  const next = () => setStep(s => Math.min(s + 1, steps.length - 1));
+  const back = () => setStep(s => Math.max(s - 1, 0));
+
+  const canGoNext = () => {
+    if (step === 0) return !!product?.id; // must have product after Identity
+    return true;
+  };
 
   return (
     <div className="prod-scope p-4">
-      <PageHeader title="Register Product" />
-      {/* explicit one-column layout (no auto grid) */}
-      <form onSubmit={onSubmit} className="grid grid-cols-1 gap-4 max-w-2xl">
-        <label className="grid grid-cols-1 gap-1">
-          <span className="text-sm">Name</span>
-          <input className="border rounded px-2 py-1" value={name} onChange={e=>setName(e.target.value)} required />
-        </label>
+      {!started ? (
+        <IntroCard onStart={() => setStarted(true)} />
+      ) : (
+        <>
+          <WizardStepper steps={steps} idx={step} />
 
-        <label className="grid grid-cols-1 gap-1">
-          <span className="text-sm">Code / SKU</span>
-          <input className="border rounded px-2 py-1" value={code} onChange={e=>setCode(e.target.value)} />
-        </label>
+          {step === 0 && (
+            <StepIdentity onNext={(p) => { setProduct(p); next(); }} />
+          )}
 
-        {/* variant section also forced to one column */}
-        <div className="border rounded p-3 grid grid-cols-1 gap-3">
-          <div className="font-medium text-sm">First Variant (optional)</div>
-          <label className="grid grid-cols-1 gap-1">
-            <span className="text-sm">Colour</span>
-            <input className="border rounded px-2 py-1" value={colour} onChange={e=>setColour(e.target.value)} />
-          </label>
-          <MediaUploader onUploaded={(r) => setImgKey(r.key)} />
-          {imgKey && <div className="text-xs text-gray-500">Stored key: {imgKey}</div>}
-        </div>
+          {step === 1 && (
+            <StepVariant product={product} onNext={() => next()} />
+          )}
 
-        <button disabled={busy} className="bg-black text-white rounded px-3 py-2 disabled:opacity-50">
-          {busy ? 'Saving…' : 'Save'}
-        </button>
-        {msg && <div className="text-sm">{msg}</div>}
-      </form>
+           {step === 2 && (
+            <StepUom product={product} onNext={next} />
+          )}
+
+          {step === 3 && (
+             <PriceEditor product={product} setProduct={setProduct} />
+           )}
+
+
+          <div className="mt-6 flex gap-2">
+            <button className="btn" onClick={back} disabled={step === 0}>Back</button>
+       {step !== 1 && step !== 2 && (   /* variants & UOM have their own Next buttons */
+             <button
+                className="btn primary"
+                onClick={next}
+                disabled={!canGoNext() || step === steps.length - 1}
+              >
+                Next
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -39,7 +39,7 @@ export default function Layout({ appName, menu, user, company, notifications }) 
           company={company}
           user={user}
         />
-        <main className="flex-1 p-4 overflow-auto bg-neutral-50 text-neutral-900 rounded-tl-2xl">
+        <main className="flex-1 p-4 overflow-auto bg-white text-neutral-900 rounded-tl-2xl">
           <Outlet />
         </main>
       </div>

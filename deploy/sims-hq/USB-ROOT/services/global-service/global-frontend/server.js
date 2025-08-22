@@ -27,6 +27,7 @@ app.get('/remotes/product_app.js', (req, res) => {
   res.redirect(302, url);
 });
 
+
 // SPA fallback
 app.use((_req, res) => {
   res.sendFile(path.join(DIST, 'index.html'));

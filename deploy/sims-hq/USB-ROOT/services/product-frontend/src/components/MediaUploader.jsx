@@ -14,7 +14,7 @@ export default function MediaUploader({ onUploaded }) {
     try {
       const res = await uploadImage(file); // { ok, key, url }
       setPreview(mediaURL(res.key));
-      onUploaded?.(res);                   // parent can store res.key
+      onUploaded?.(res); // parent can store res.key
     } catch (e2) {
       setErr(e2.message || 'Upload failed');
     } finally {
@@ -28,7 +28,11 @@ export default function MediaUploader({ onUploaded }) {
       {busy && <div className="text-sm text-gray-500">Uploading…</div>}
       {err && <div className="text-sm text-red-600">{err}</div>}
       {preview && (
-        <img src={preview} alt="preview" className="h-28 w-28 object-cover rounded border" />
+        <img
+          src={preview}
+          alt="preview"
+          className="h-28 w-28 object-cover rounded border"
+        />
       )}
     </div>
   );
