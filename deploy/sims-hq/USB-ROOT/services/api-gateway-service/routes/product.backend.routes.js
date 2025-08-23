@@ -14,8 +14,9 @@ async function forward(req, res, method, path) {
       url,
       params: method === 'get' ? req.query : undefined,
       data: method !== 'get' ? req.body : undefined,
-      headers: {
+     headers: {
         Authorization: req.token ? `Bearer ${req.token}` : (req.headers.authorization || ''),
+        Cookie: req.headers.cookie || '',
         'content-type': 'application/json',
       },
       validateStatus: () => true,
@@ -47,7 +48,7 @@ router.put('/products/:id/suppliers', authenticate, checkPermission('product.sup
 router.get('/products/:id/variants', authenticate, checkPermission('variant.list'), (req, res) => forward(req, res, 'get', `/products/${req.params.id}/variants`));
 router.post('/variants', authenticate, checkPermission('variant.create'), (req, res) => forward(req, res, 'post', '/variants'));
 router.put('/variants/:id', authenticate, checkPermission('variant.edit'), (req, res) => forward(req, res, 'put', `/variants/${req.params.id}`));
-router.put('/variants/:id/active', authenticate, checkPermission('variant.activate'), (req, res) => forward(req, res, 'put', `/variants/${req.params.id}/active`));
+//router.put('/variants/:id/active', authenticate, checkPermission('variant.activate'), (req, res) => forward(req, res, 'put', `/variants/${req.params.id}/active`));
 
 // UOMs
 router.get('/products/:id/uoms', authenticate, checkPermission('uom.view'), (req, res) => forward(req, res, 'get', `/products/${req.params.id}/uoms`));
@@ -64,4 +65,12 @@ router.post('/hsn-gst', authenticate, checkPermission('hsn.create'), (req, res) 
 router.put('/hsn-gst/:hsn', authenticate, checkPermission('hsn.edit'), (req, res) => forward(req, res, 'put', `/hsn-gst/${req.params.hsn}`));
 router.delete('/hsn-gst/:hsn', authenticate, checkPermission('hsn.delete'), (req, res) => forward(req, res, 'delete', `/hsn-gst/${req.params.hsn}`));
 
+
+// meta refs
+router.get('/departments', authenticate, (req,res)=>forward(req,res,'get','/departments'));
+router.post('/departments', authenticate, (req,res)=>forward(req,res,'post','/departments'));
+router.get('/categories', authenticate, (req,res)=>forward(req,res,'get','/categories'));
+router.post('/categories', authenticate, (req,res)=>forward(req,res,'post','/categories'));
+router.get('/brands', authenticate, (req,res)=>forward(req,res,'get','/brands'));
+router.post('/brands', authenticate, (req,res)=>forward(req,res,'post','/brands'));
 export default router;

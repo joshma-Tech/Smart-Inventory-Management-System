@@ -1,4 +1,4 @@
-// services/product-service/controllers/products.js (Sequelize)
+// services/product-service/controllers/products.js
 const {
   sequelize,
   Product,
@@ -18,6 +18,9 @@ function sendError(res, status, message, extra = {}) {
 }
 const isSixDigitHSN = v => typeof v === 'string' && /^\d{6}$/.test(v);
 
+// normalize FK-like fields coming from the client; empty string → null
+const normFk = (v) => (v === '' || v === undefined ? null : v);
+
 function ean13Checksum12(d12) {
   let sum = 0;
   for (let i = 0; i < 12; i++) {
@@ -33,9 +36,19 @@ function genBarcode() {
   return d12 + ean13Checksum12(d12);
 }
 
+// local YYYY-MM-DD (avoid UTC shift)
+function ymdLocal(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 async function lookupGstRate(hsn_code, onDate = new Date()) {
-  const d = (onDate instanceof Date) ? onDate.toISOString().slice(0,10) : String(onDate).slice(0,10);
-  const row = await HsnGstMap.findOne({
+  const d = ymdLocal(onDate);
+
+  // try "as of" today
+  let row = await HsnGstMap.findOne({
     where: {
       hsn_code: String(hsn_code),
       effective_from: { [Op.lte]: d },
@@ -43,6 +56,15 @@ async function lookupGstRate(hsn_code, onDate = new Date()) {
     },
     order: [['effective_from', 'DESC']],
   });
+
+  // fallback: latest entry for that HSN
+  if (!row) {
+    row = await HsnGstMap.findOne({
+      where: { hsn_code: String(hsn_code) },
+      order: [['effective_from', 'DESC']],
+    });
+  }
+
   return row?.gst_rate ?? null;
 }
 
@@ -72,19 +94,17 @@ exports.get = async (req, res) => {
     const prod = await Product.findByPk(id);
     if (!prod) return sendError(res, 404, 'Product not found');
 
-    const [variants, uoms, prices, suppliers] = await Promise.all([
+    const [variants, uoms, suppliers] = await Promise.all([
       ProductVariant.findAll({ where: { product_id: id }, order: [['id', 'ASC']] }),
       ProductUom.findAll({ where: { product_id: id }, order: [['id', 'ASC']] }),
-     Pricebook.findAll({
-  where: { product_id: id },
-  order: [['variant_id','ASC'], ['sell_uom','ASC'], ['effective_from','DESC']],
-}),
       ProductSupplierLink.findAll({
         attributes: ['supplier_id', 'is_primary'],
         where: { product_id: id },
         order: [['id', 'ASC']],
       }),
     ]);
+
+    const prices = []; // Pricebook temporarily disabled
 
     res.json({ ok: true, data: { ...prod.toJSON(), variants, uoms, pricebook: prices, suppliers } });
   } catch (e) {
@@ -99,25 +119,30 @@ exports.create = async (req, res) => {
       name,
       barcode,
       shortcut_code,
-      size,
-      product_group,
+      // size,            // REMOVED
+      // product_group,   // REMOVED
       department_id,
       category_id,
       brand_id,
       hsn_code,
-      base_uom,
+      // base_uom,        // REMOVED
     } = req.body || {};
+
+    // normalize potential empty-string ids coming from the UI
+    const depId   = normFk(department_id);
+    const catId   = normFk(category_id);
+    const brandId = normFk(brand_id);
 
     if (!name) return sendError(res, 400, 'name is required');
     if (!isSixDigitHSN(String(hsn_code || ''))) return sendError(res, 400, 'hsn_code must be 6 digits');
 
-    // NEW: enforce NOT NULL foreign keys at API level
-    if (department_id == null) return sendError(res, 400, 'department_id is required');
-    if (category_id == null)  return sendError(res, 400, 'category_id is required');
-    if (brand_id == null)     return sendError(res, 400, 'brand_id is required');
+    // enforce NOT NULL foreign keys (step-1 selections)
+    if (depId == null)   return sendError(res, 400, 'department_id is required');
+    if (catId == null)   return sendError(res, 400, 'category_id is required');
+    if (brandId == null) return sendError(res, 400, 'brand_id is required');
 
-    // soft duplicate check (name+brand+category) → warn (409)
-    const dup = await Product.findOne({ where: { name, brand_id, category_id } });
+    // soft duplicate check (name+brand+category) → 409
+    const dup = await Product.findOne({ where: { name, brand_id: brandId, category_id: catId } });
     if (dup) return sendError(res, 409, 'Possible duplicate (name+brand+category)', { duplicate_of: dup.id });
 
     const gst_rate = await lookupGstRate(String(hsn_code), new Date());
@@ -131,17 +156,15 @@ exports.create = async (req, res) => {
           barcode: finalBarcode,
           name,
           shortcut_code: shortcut_code || null,
-          size: size || null,
-          product_group: product_group || null,
 
-          // use ?? so valid 0/falsey numbers are not turned into null
-          department_id: department_id ?? null,
-          category_id:  category_id  ?? null,
-          brand_id:     brand_id     ?? null,
+          department_id: depId,
+          category_id:  catId,
+          brand_id:     brandId,
 
           hsn_code: String(hsn_code),
           gst_rate,
-          base_uom: base_uom || 'NOS',
+          // base_uom: removed
+          // size/product_group: removed
         });
         return res.status(201).json({ ok: true, id: row.id, barcode: row.barcode });
       } catch (e) {
@@ -170,8 +193,18 @@ exports.update = async (req, res) => {
 
     const payload = { ...req.body };
 
+    // don't allow empty/whitespace to wipe fields on update
+if (typeof payload.barcode === 'string') {
+  payload.barcode = payload.barcode.trim();
+  if (payload.barcode === '') delete payload.barcode; // keep existing barcode
+}
+if (typeof payload.shortcut_code === 'string') {
+  payload.shortcut_code = payload.shortcut_code.trim();
+  if (payload.shortcut_code === '') payload.shortcut_code = null;
+}
+
     // if HSN changes, validate + refresh GST
-    if (payload.hasOwnProperty('hsn_code')) {
+    if (Object.prototype.hasOwnProperty.call(payload, 'hsn_code')) {
       const hc = String(payload.hsn_code || '');
       if (!isSixDigitHSN(hc)) return sendError(res, 400, 'hsn_code must be 6 digits');
       const rate = await lookupGstRate(hc, new Date());
@@ -180,8 +213,8 @@ exports.update = async (req, res) => {
       payload.gst_rate = rate;
     }
 
-    // prevent setting empty strings on nullable columns
-    ['shortcut_code','size','product_group'].forEach(k => {
+    // prevent empty strings on nullable columns (keep only those that still exist)
+    ['shortcut_code'].forEach(k => {
       if (payload[k] === '') payload[k] = null;
     });
 
@@ -197,12 +230,10 @@ exports.update = async (req, res) => {
 };
 
 exports.archive = async (_req, res) => {
-  // You’re hiding at variant level; leave this as a no-op message.
   res.json({ ok: true, message: 'Variant-level hide is active; product archive is not implemented.' });
 };
 
 exports.publish = async (_req, res) => {
-  // Placeholder (no Kafka right now)
   res.json({ ok: true, emitted: false });
 };
 

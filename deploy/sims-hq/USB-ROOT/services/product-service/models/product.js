@@ -3,12 +3,23 @@ const { Model } = require('sequelize');
 
 module.exports = (sequelize, DataTypes) => {
   class Product extends Model {
-    static associate(_models) {}
+    static associate(models) {
+      // ── FK refs (local tables) ───────────────────────────
+      Product.belongsTo(models.Department, { foreignKey: 'department_id', as: 'department' });
+      Product.belongsTo(models.Category,   { foreignKey: 'category_id',   as: 'category'   });
+      Product.belongsTo(models.Brand,      { foreignKey: 'brand_id',      as: 'brand'      });
+
+      // ── Children (already used by controllers) ───────────
+      Product.hasMany(models.ProductVariant,      { foreignKey: 'product_id', as: 'variants'      });
+      Product.hasMany(models.ProductUom,          { foreignKey: 'product_id', as: 'uoms'          });
+      Product.hasMany(models.Pricebook,           { foreignKey: 'product_id', as: 'pricebook'     });
+      Product.hasMany(models.ProductSupplierLink, { foreignKey: 'product_id', as: 'supplierLinks' });
+    }
   }
 
   Product.init(
     {
-      // server generates if null (e.g., P00000042)
+      // server generates if null (e.g., EAN13)
       barcode: {
         type: DataTypes.STRING(64),
         allowNull: true,
@@ -18,18 +29,13 @@ module.exports = (sequelize, DataTypes) => {
 
       name: { type: DataTypes.STRING(255), allowNull: false },
       shortcut_code: { type: DataTypes.STRING(64), allowNull: true, unique: true },
-      size: { type: DataTypes.STRING(64), allowNull: true },
-      product_group: { type: DataTypes.STRING(128), allowNull: true },
 
-      // base UOM chosen in Step-1 (drives conversions in product_uoms)
-      base_uom: { type: DataTypes.ENUM('NOS', 'KGS'), allowNull: false },
-
-      // IDs from Global service
+      // FK ids to local meta tables
       department_id: { type: DataTypes.INTEGER, allowNull: false },
-      category_id: { type: DataTypes.INTEGER, allowNull: false },
-      brand_id: { type: DataTypes.INTEGER, allowNull: false },
+      category_id:   { type: DataTypes.INTEGER, allowNull: false },
+      brand_id:      { type: DataTypes.INTEGER, allowNull: false },
 
-      // HSN → GST auto-filled in controller from hsn_gst_map
+      // HSN → GST (controller fills gst_rate from hsn_gst_map)
       hsn_code: { type: DataTypes.CHAR(6), allowNull: false, validate: { len: [6, 6] } },
       gst_rate: { type: DataTypes.DECIMAL(5, 2), allowNull: false },
     },

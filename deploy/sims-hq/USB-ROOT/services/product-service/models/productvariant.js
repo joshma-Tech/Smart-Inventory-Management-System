@@ -15,7 +15,7 @@ module.exports = (sequelize, DataTypes) => {
       dimensions: { type: DataTypes.JSON, allowNull: true },
 
       // NEW
-      is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+    
     },
     {
       sequelize,

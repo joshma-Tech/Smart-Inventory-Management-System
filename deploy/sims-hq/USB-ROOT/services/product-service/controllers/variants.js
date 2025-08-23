@@ -61,7 +61,6 @@ exports.create = async (req, res) => {
       image_url,
       description: norm(description) || null,
       dimensions: parseJsonMaybe(dimensions),
-      is_active: true,
     });
 
     res.status(201).json({ ok: true, data: row });

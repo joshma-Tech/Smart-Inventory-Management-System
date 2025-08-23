@@ -1,18 +1,23 @@
 // src/components/StepVariant.jsx
-import { useEffect, useState } from 'react';
+import { useEffect, useImperativeHandle, useState, forwardRef } from 'react';
 import MediaUploader from './MediaUploader.jsx';
-import { createVariant, getProduct } from '../api';
+import { listVariants, createVariant, updateVariant, toggleVariant } from '../api';
 
-function VariantDraft({ idx, value, onChange, onRemove, onSave, busy }) {
+
+/* ──────────────────────────────────────────────────────────────
+   Small editor for a single variant draft row
+   ────────────────────────────────────────────────────────────── */
+function VariantDraft({ value, onChange, onRemove, onSave, busy }) {
   const [err, setErr] = useState('');
 
-  const set = (patch) => onChange({ ...value, ...patch });
+  const patch = (p) => onChange({ ...value, ...p });
 
   async function trySave() {
     setErr('');
     const { colour, image_key, description, dimensions } = value;
+
     if (!colour?.trim()) return setErr('Colour is required');
-    if (!image_key) return setErr('Image is required');
+    if (!image_key)       return setErr('Image is required');
 
     // validate JSON if provided
     let dims = null;
@@ -34,11 +39,15 @@ function VariantDraft({ idx, value, onChange, onRemove, onSave, busy }) {
       <div className="grid gap-3" style={{ gridTemplateColumns: '1fr 1fr' }}>
         <label className="field">
           <span className="label">Variant colour *</span>
-          <input className="input" value={value.colour || ''} onChange={e => set({ colour: e.target.value })} />
+          <input
+            className="input"
+            value={value.colour || ''}
+            onChange={(e) => patch({ colour: e.target.value })}
+          />
         </label>
         <label className="field">
           <span className="label">Image *</span>
-          <MediaUploader onUploaded={(r) => set({ image_key: r.key })} />
+          <MediaUploader onUploaded={(r) => patch({ image_key: r.key })} />
           {value.image_key && <div className="text-xs text-gray-500">key: {value.image_key}</div>}
         </label>
       </div>
@@ -46,12 +55,22 @@ function VariantDraft({ idx, value, onChange, onRemove, onSave, busy }) {
       <div className="grid gap-3" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 8 }}>
         <label className="field">
           <span className="label">Description (optional)</span>
-          <textarea className="input" rows={3} value={value.description || ''} onChange={e => set({ description: e.target.value })} />
+          <textarea
+            className="input"
+            rows={3}
+            value={value.description || ''}
+            onChange={(e) => patch({ description: e.target.value })}
+          />
         </label>
         <label className="field">
           <span className="label">Dimensions (JSON, optional)</span>
-          <textarea className="input" rows={3} placeholder='{"length":10,"width":5,"height":3}'
-            value={value.dimensions ?? ''} onChange={e => set({ dimensions: e.target.value })} />
+          <textarea
+            className="input"
+            rows={3}
+            placeholder='{"length":10,"width":5,"height":3}'
+            value={value.dimensions ?? ''}
+            onChange={(e) => patch({ dimensions: e.target.value })}
+          />
         </label>
       </div>
 
@@ -65,28 +84,58 @@ function VariantDraft({ idx, value, onChange, onRemove, onSave, busy }) {
   );
 }
 
-export default function StepVariant({ product, onNext }) {
+/* ──────────────────────────────────────────────────────────────
+   StepVariant (forwardRef)
+   - Parent owns navigation; this step exposes submit()
+   - Saves any complete drafts (colour + image) on Next
+   - Variants are optional; if there are no complete drafts, submit resolves
+   ────────────────────────────────────────────────────────────── */
+const StepVariant = forwardRef(function StepVariant(
+  { product, drafts: draftsProp, onChange },
+  ref
+) {
   const [existing, setExisting] = useState([]);
-  const [drafts, setDrafts] = useState([{ id: 1 }]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
 
-  const refresh = async () => {
-    if (!product?.id) return;
-    const r = await getProduct(product.id);
-    setExisting(r?.data?.variants || r?.variants || []);
+  // Local drafts (controlled by parent if draftsProp is provided)
+  const [drafts, setDrafts] = useState(
+    Array.isArray(draftsProp) ? (draftsProp.length ? draftsProp : [{ id: 1 }]) : [{ id: 1 }]
+  );
+
+  // keep local & parent in sync
+  const pushChange = (next) => {
+    setDrafts(next);
+    onChange?.(next);
   };
 
-  useEffect(() => { refresh().catch(console.error); }, [product?.id]);
+  // respond to parent-provided drafts (e.g., hydrate)
+  useEffect(() => {
+    if (Array.isArray(draftsProp)) {
+      // Avoid unnecessary state churn
+      const a = JSON.stringify(draftsProp || []);
+      const b = JSON.stringify(drafts || []);
+      if (a !== b) setDrafts(draftsProp.length ? draftsProp : [{ id: 1 }]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(draftsProp || [])]);
+
+  const nextId = () => (drafts.length ? Math.max(...drafts.map(d => d.id || 0)) + 1 : 1);
 
   const updDraft = (id, patch) =>
-    setDrafts(ds => ds.map(d => (d.id === id ? { ...d, ...patch } : d)));
+    pushChange(drafts.map(d => (d.id === id ? { ...d, ...patch } : d)));
 
-  const addDraft = () =>
-    setDrafts(ds => [...ds, { id: (ds.at(-1)?.id || 0) + 1 }]);
+  const addDraft = () => pushChange([...drafts, { id: nextId() }]);
 
   const removeDraft = (id) =>
-    setDrafts(ds => (ds.length > 1 ? ds.filter(d => d.id !== id) : ds));
+    pushChange(drafts.length > 1 ? drafts.filter(d => d.id !== id) : drafts);
+
+  const refresh = async () => {
+    if (!product?.id) return;
+   const r = await listVariants(product.id);
+   setExisting(r?.data || r || []);
+  };
+  useEffect(() => { refresh().catch(console.error); }, [product?.id]);
 
   async function saveOne(d) {
     setBusy(true); setNote('');
@@ -96,19 +145,60 @@ export default function StepVariant({ product, onNext }) {
         colour: d.colour,
         description: d.description ?? null,
         dimensions: d.dimensions ?? null,
-        image_key: d.image_key,        // server builds gateway URL
+        image_key: d.image_key, // server builds gateway URL
       });
       await refresh();
-      setDrafts((ds) => ds.filter(x => x !== d)); // drop saved draft
+      pushChange(drafts.filter(x => x.id !== d.id)); // drop saved draft by id (safer than object ref)
       setNote('Variant saved.');
     } catch (e) {
       const msg = String(e?.message || 'Failed');
       setNote(/409|already exists/i.test(msg) ? 'Variant colour already exists for this product' : msg);
+      throw e;
     } finally {
       setBusy(false);
       setTimeout(() => setNote(''), 1800);
     }
   }
+
+  // Expose submit() for the parent "Next" button
+  useImperativeHandle(ref, () => ({
+    /**
+     * Save any complete drafts (colour + image).
+     * If none are complete, resolves without saving.
+     * Throws if any save fails.
+     */
+    async submit() {
+      if (!product?.id) throw new Error('Product not created yet');
+
+      // decide which drafts look complete
+      const toSave = drafts.filter(d => d?.colour?.trim() && d?.image_key);
+      if (!toSave.length) return true;
+
+      for (const d of toSave) {
+        // prepare dimensions parse (like VariantDraft validation)
+        let dims = null;
+        if (d.dimensions && String(d.dimensions).trim() !== '') {
+          try { dims = typeof d.dimensions === 'string' ? JSON.parse(d.dimensions) : d.dimensions; }
+          catch { throw new Error('Dimensions must be valid JSON'); }
+        }
+        await createVariant({
+          product_id: product.id,
+          colour: d.colour.trim(),
+          description: d.description?.trim() || null,
+          dimensions: dims,
+          image_key: d.image_key,
+        });
+      }
+      await refresh();
+      // clear only the ones we saved; keep incomplete drafts for later
+      const remaining = drafts.filter(d => !(d?.colour?.trim() && d?.image_key));
+      pushChange(remaining.length ? remaining : [{ id: 1 }]);
+      return true;
+    },
+
+    /** Optional helpers the parent might use */
+    getDrafts: () => drafts
+  }));
 
   return (
     <section className="prod-scope">
@@ -136,7 +226,6 @@ export default function StepVariant({ product, onNext }) {
         {drafts.map(d => (
           <VariantDraft
             key={d.id}
-            idx={d.id}
             value={d}
             onChange={(patch) => updDraft(d.id, patch)}
             onRemove={() => removeDraft(d.id)}
@@ -147,13 +236,13 @@ export default function StepVariant({ product, onNext }) {
 
         <div className="actions" style={{ marginTop: 12 }}>
           <button type="button" className="btn" onClick={addDraft} disabled={busy}>+ Add variant</button>
-          <button type="button" className="btn primary" onClick={() => onNext?.()} disabled={busy}>
-            Next: UOM
-          </button>
+          {/* No Next button here — parent owns navigation */}
         </div>
 
         {note && <div className="pill ok" style={{ marginTop: 10 }}>{note}</div>}
       </div>
     </section>
   );
-}
+});
+
+export default StepVariant;

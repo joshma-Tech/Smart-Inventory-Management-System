@@ -11,6 +11,7 @@ module.exports = {
       description: { type: Sequelize.TEXT, allowNull: true },
       dimensions: { type: Sequelize.JSON, allowNull: true },
 
+    
       createdAt: {
         allowNull: false,
         type: Sequelize.DATE,
@@ -40,11 +41,13 @@ module.exports = {
       name: 'uq_variant_product_colour',
     });
 
-    // Lookup speed
+    // Lookups
     await queryInterface.addIndex('product_variants', ['product_id'], { name: 'idx_variant_product' });
+    await queryInterface.addIndex('product_variants', ['product_id', 'is_active'], { name: 'idx_variants_product_active' });
   },
 
   async down(queryInterface) {
+    await queryInterface.removeIndex('product_variants', 'idx_variants_product_active').catch(() => {});
     await queryInterface.removeIndex('product_variants', 'idx_variant_product').catch(() => {});
     await queryInterface.removeConstraint('product_variants', 'uq_variant_product_colour').catch(() => {});
     await queryInterface.removeConstraint('product_variants', 'fk_variant_product').catch(() => {});
