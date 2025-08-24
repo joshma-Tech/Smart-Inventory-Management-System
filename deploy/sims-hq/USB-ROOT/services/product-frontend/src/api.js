@@ -84,6 +84,9 @@ export const toggleVariant = (variantId, is_active) =>
     method: 'PUT',
     body: JSON.stringify({ is_active }),
   });
+export const deleteVariant = (variantId) =>
+  req(`/variants/${variantId}`, { method: 'DELETE' });
+
 
 /* =======================
    UOMs

@@ -127,4 +127,26 @@ exports.toggleActive = async (req, res) => {
     console.error('variants.toggleActive', e);
     sendError(res, 500, 'Failed to toggle active');
   }
+
+
+
+
 };
+
+exports.remove = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!id) return sendError(res, 400, 'Invalid id');
+
+    const deleted = await ProductVariant.destroy({ where: { id } });
+    if (!deleted) return sendError(res, 404, 'Variant not found');
+
+    res.json({ ok: true, deleted });
+  } catch (e) {
+    console.error('variants.remove', e);
+    sendError(res, 500, 'Failed to delete variant');
+  }
+};
+
+// alias so routes can call V.delete
+exports.delete = exports.remove;

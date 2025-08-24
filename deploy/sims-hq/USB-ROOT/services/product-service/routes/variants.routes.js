@@ -11,6 +11,7 @@ router.get('/variants/ping', (req, res) => res.json({ ok: true, where: '/variant
 router.post('/variants', auth, V.create);
 router.put('/variants/:id', auth, V.update);
 router.put('/variants/:id/active', auth, V.toggleActive);
+router.delete('/variants/:id', auth, V.remove);
 
 // (optional) list variants for a product
 router.get('/products/:id/variants', auth, V.listForProduct);

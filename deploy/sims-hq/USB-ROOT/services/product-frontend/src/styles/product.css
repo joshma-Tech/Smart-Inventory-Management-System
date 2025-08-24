@@ -191,3 +191,34 @@
 
 /* toast/message */
 .prod-scope .um-msg{ font-size:14px; color:#065f46; }
+
+/* Variant uploader (matches user.css tone) */
+.var-uploader{
+  width: 100%;
+  max-width: 260px;
+  border: 1px solid var(--um-border);
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+.var-uploader-img{ display:block; width:100%; height:220px; object-fit:cover; }
+.var-uploader-empty{
+  height:220px; display:grid; place-items:center;
+  color:#9aa6b2; text-align:center; gap:6px; background:#f8fafc;
+}
+.var-uploader-actions{
+  padding:10px; display:flex; justify-content:center;
+  border-top:1px solid var(--um-border);
+}
+
+/* Small “pill” badge reuse */
+.pill{ background: var(--um-pill); border:1px solid var(--um-border); }
+
+/* keep the invisible input inside the image box only */
+.var-uploader { position: relative; }               /* <— important */
+.var-overlay { position: absolute; inset: 0; z-index: 3; }
+
+/* Solid filled variant buttons */
+.prod-scope .card .btn.warn   { background:#f59e0b; border-color:#f59e0b; color:#fff; }
+.prod-scope .card .btn.danger { background:#ef4444; border-color:#ef4444; color:#fff; }
+.prod-scope .card .btn.success{ background:#10b981; border-color:#10b981; color:#fff; }

@@ -1,246 +1,305 @@
 // src/components/StepVariant.jsx
 import { useEffect, useImperativeHandle, useState, forwardRef } from 'react';
 import MediaUploader from './MediaUploader.jsx';
-import { listVariants, createVariant, updateVariant, toggleVariant } from '../api';
+import { listVariants, createVariant, updateVariant, deleteVariant, mediaURL } from '../api';
 
+const GW_PREFIX = '/product/media/';
+const urlFromKey = (k) => (k ? GW_PREFIX + encodeURIComponent(k) : '');
 
-/* ──────────────────────────────────────────────────────────────
-   Small editor for a single variant draft row
-   ────────────────────────────────────────────────────────────── */
-function VariantDraft({ value, onChange, onRemove, onSave, busy }) {
-  const [err, setErr] = useState('');
+const ensureMediaURL = (src) => {
+  if (!src) return '';
+  if (typeof src !== 'string') return '';
+  if (/^https?:\/\//i.test(src)) return src;                          // already absolute
 
-  const patch = (p) => onChange({ ...value, ...p });
-
-  async function trySave() {
-    setErr('');
-    const { colour, image_key, description, dimensions } = value;
-
-    if (!colour?.trim()) return setErr('Colour is required');
-    if (!image_key)       return setErr('Image is required');
-
-    // validate JSON if provided
-    let dims = null;
-    if (dimensions && String(dimensions).trim() !== '') {
-      try { dims = typeof dimensions === 'string' ? JSON.parse(dimensions) : dimensions; }
-      catch { return setErr('Dimensions must be valid JSON'); }
-    }
-
-    await onSave({
-      colour: colour.trim(),
-      description: description?.trim() || null,
-      dimensions: dims,
-      image_key,
-    });
+  // /product/media/<key> → normalize via mediaURL
+  if (src.startsWith('/product/media/')) {
+    const key = src.slice('/product/media/'.length);
+    try { return mediaURL(decodeURIComponent(key)); } catch { return mediaURL(key); }
   }
 
+  // anything else (likely a MinIO key) → build gateway URL
+  return mediaURL(src);
+};
+const emptyEdit = () => ({
+  id: null,
+  colour: '',
+  description: '',
+  image_key: '',
+  image_url: '',
+  len: '',
+  wid: '',
+  hei: '',
+});
+
+function Chip({ label }) {
   return (
-    <div className="editor" style={{ marginTop: 12 }}>
-      <div className="grid gap-3" style={{ gridTemplateColumns: '1fr 1fr' }}>
-        <label className="field">
-          <span className="label">Variant colour *</span>
-          <input
-            className="input"
-            value={value.colour || ''}
-            onChange={(e) => patch({ colour: e.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span className="label">Image *</span>
-          <MediaUploader onUploaded={(r) => patch({ image_key: r.key })} />
-          {value.image_key && <div className="text-xs text-gray-500">key: {value.image_key}</div>}
-        </label>
+    <span style={{
+      display:'inline-block', padding:'4px 8px', border:'1px solid var(--um-border)',
+      background:'var(--um-pill)', borderRadius:9999, fontSize:12, lineHeight:1
+    }}>{label}</span>
+  );
+}
+
+function VariantCard({ v, onEdit, onDelete }) {
+  const img = ensureMediaURL(v.image_url || v.image_key) || '';
+  const dims = v.dimensions || {};
+
+  return (
+    <div className="card">
+      <div className="card-img">
+        {img ? (
+          <img src={img} alt={v.colour} onError={(e)=>{e.currentTarget.style.display='none';}} />
+        ) : <div className="card-ph" /> }
       </div>
 
-      <div className="grid gap-3" style={{ gridTemplateColumns: '1fr 1fr', marginTop: 8 }}>
-        <label className="field">
-          <span className="label">Description (optional)</span>
-          <textarea
-            className="input"
-            rows={3}
-            value={value.description || ''}
-            onChange={(e) => patch({ description: e.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span className="label">Dimensions (JSON, optional)</span>
-          <textarea
-            className="input"
-            rows={3}
-            placeholder='{"length":10,"width":5,"height":3}'
-            value={value.dimensions ?? ''}
-            onChange={(e) => patch({ dimensions: e.target.value })}
-          />
-        </label>
-      </div>
+      <div className="card-body">
+        <div className="title" title={v.colour}>{v.colour || '—'}</div>
+        <div className="meta">Variant ID #{v.id}</div>
 
-      {err && <div className="pill danger" style={{ marginTop: 8 }}>{err}</div>}
+        <div className="chips">
+          {'length' in dims && <Chip label={`L: ${dims.length}`} />}
+          {'width'  in dims && <Chip label={`W: ${dims.width}`} />}
+          {'height' in dims && <Chip label={`H: ${dims.height}`} />}
+        </div>
 
-      <div className="actions">
-        <button type="button" className="btn" onClick={onRemove} disabled={busy}>Remove</button>
-        <button type="button" className="btn primary" onClick={trySave} disabled={busy}>Save variant</button>
+        <div className="actions mid">
+  <button className="btn warn" onClick={() => onEdit(v)} type="button">Edit</button>
+   <button className="btn danger" onClick={() => onDelete(v)} type="button">Delete</button>
+</div>
       </div>
     </div>
   );
 }
 
-/* ──────────────────────────────────────────────────────────────
-   StepVariant (forwardRef)
-   - Parent owns navigation; this step exposes submit()
-   - Saves any complete drafts (colour + image) on Next
-   - Variants are optional; if there are no complete drafts, submit resolves
-   ────────────────────────────────────────────────────────────── */
-const StepVariant = forwardRef(function StepVariant(
-  { product, drafts: draftsProp, onChange },
-  ref
-) {
+function ImageBox({ previewURL, setImageKey }) {
+  const [preview, setPreview] = useState(previewURL ? ensureMediaURL(previewURL) : '');
+  return (
+    <div className="uploader">
+      {preview ? (
+        <img className="u-img" src={preview} alt="preview" onError={(e)=>{e.currentTarget.style.display='none';}} />
+      ) : (
+        <div className="u-empty">
+          <div className="plus">+</div>
+          <div>Upload image</div>
+        </div>
+      )}
+      {/* Use MediaUploader in "bare" mode so no browser file text appears */}
+      <div className="u-click">
+        <MediaUploader bare onUploaded={(r)=>{ setImageKey(r.key); setPreview(mediaURL(r.key)); }} />
+      </div>
+    </div>
+  );
+}
+
+function Editor({ value, onChange, onCancel, onSave, busy }) {
+  const patch = (p) => onChange({ ...value, ...p });
+  const keep4 = (s) => (s ?? '').toString().replace(/\D/g,'').slice(0,4);
+
+  function trySave() {
+    if (!value.colour?.trim()) return alert('Colour is required');
+    if (!value.id && !value.image_key) return alert('Image is required');
+    onSave();
+  }
+
+  return (
+    <div className="panel">
+      <div className="panel-grid">
+        <ImageBox
+  previewURL={ensureMediaURL(value.image_key || value.image_url)}
+  setImageKey={(k)=>patch({ image_key:k })}
+/>
+        
+
+        <div className="panel-form">
+          <label className="um-field">
+            <span className="um-label">Variant colour <span className="req">*</span></span>
+            <input className="um-input" placeholder="e.g., Blue / Red / Green"
+              value={value.colour} onChange={(e)=>patch({ colour:e.target.value })} />
+          </label>
+
+          <label className="um-field">
+            <span className="um-label">Description (optional)</span>
+            <textarea className="um-input" rows={3} placeholder="Any extra info (finish, material, etc.)"
+              value={value.description || ''} onChange={(e)=>patch({ description:e.target.value })} />
+          </label>
+
+          <div className="dims">
+            <label className="um-field">
+              <span className="um-label">Length</span>
+              <input className="um-input dim" value={value.len} onChange={(e)=>patch({ len: keep4(e.target.value) })} />
+            </label>
+            <label className="um-field">
+              <span className="um-label">Width</span>
+              <input className="um-input dim" value={value.wid} onChange={(e)=>patch({ wid: keep4(e.target.value) })} />
+            </label>
+            <label className="um-field">
+              <span className="um-label">Height</span>
+              <input className="um-input dim" value={value.hei} onChange={(e)=>patch({ hei: keep4(e.target.value) })} />
+            </label>
+          </div>
+
+          <div className="actions">
+            <button className="btn" onClick={onCancel} disabled={busy} type="button">Cancel</button>
+            <button className="btn primary" onClick={trySave} disabled={busy} type="button">Save variant</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const StepVariant = forwardRef(function StepVariant({ product }, ref) {
   const [existing, setExisting] = useState([]);
+  const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
 
-  // Local drafts (controlled by parent if draftsProp is provided)
-  const [drafts, setDrafts] = useState(
-    Array.isArray(draftsProp) ? (draftsProp.length ? draftsProp : [{ id: 1 }]) : [{ id: 1 }]
-  );
-
-  // keep local & parent in sync
-  const pushChange = (next) => {
-    setDrafts(next);
-    onChange?.(next);
-  };
-
-  // respond to parent-provided drafts (e.g., hydrate)
-  useEffect(() => {
-    if (Array.isArray(draftsProp)) {
-      // Avoid unnecessary state churn
-      const a = JSON.stringify(draftsProp || []);
-      const b = JSON.stringify(drafts || []);
-      if (a !== b) setDrafts(draftsProp.length ? draftsProp : [{ id: 1 }]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(draftsProp || [])]);
-
-  const nextId = () => (drafts.length ? Math.max(...drafts.map(d => d.id || 0)) + 1 : 1);
-
-  const updDraft = (id, patch) =>
-    pushChange(drafts.map(d => (d.id === id ? { ...d, ...patch } : d)));
-
-  const addDraft = () => pushChange([...drafts, { id: nextId() }]);
-
-  const removeDraft = (id) =>
-    pushChange(drafts.length > 1 ? drafts.filter(d => d.id !== id) : drafts);
-
   const refresh = async () => {
     if (!product?.id) return;
-   const r = await listVariants(product.id);
-   setExisting(r?.data || r || []);
+    const r = await listVariants(product.id);
+    setExisting(r?.data || r || []);
   };
-  useEffect(() => { refresh().catch(console.error); }, [product?.id]);
+  useEffect(()=>{ refresh().catch(console.error); }, [product?.id]);
 
-  async function saveOne(d) {
+  const onAdd  = () => setEditing(emptyEdit());
+  const onEdit = (v) => {
+    const d = v?.dimensions || {};
+    setEditing({
+      id: v.id,
+      colour: v.colour || '',
+      description: v.description || '',
+      image_key: '',
+      image_url: v.image_url || v.image_key || '',
+      len: d.length ?? '',
+      wid: d.width ?? '',
+      hei: d.height ?? '',
+    });
+  };
+
+  const dimsFrom = (e) => {
+    const n = (x) => (x === '' ? null : Number(x));
+    const L = n(e.len), W = n(e.wid), H = n(e.hei);
+    const out = {};
+    if (Number.isFinite(L)) out.length = L;
+    if (Number.isFinite(W)) out.width  = W;
+    if (Number.isFinite(H)) out.height = H;
+    return Object.keys(out).length ? out : null;
+  };
+
+  const doSave = async () => {
+    if (!editing) return;
     setBusy(true); setNote('');
     try {
-      await createVariant({
-        product_id: product.id,
-        colour: d.colour,
-        description: d.description ?? null,
-        dimensions: d.dimensions ?? null,
-        image_key: d.image_key, // server builds gateway URL
-      });
-      await refresh();
-      pushChange(drafts.filter(x => x.id !== d.id)); // drop saved draft by id (safer than object ref)
-      setNote('Variant saved.');
-    } catch (e) {
-      const msg = String(e?.message || 'Failed');
-      setNote(/409|already exists/i.test(msg) ? 'Variant colour already exists for this product' : msg);
-      throw e;
-    } finally {
-      setBusy(false);
-      setTimeout(() => setNote(''), 1800);
-    }
-  }
-
-  // Expose submit() for the parent "Next" button
-  useImperativeHandle(ref, () => ({
-    /**
-     * Save any complete drafts (colour + image).
-     * If none are complete, resolves without saving.
-     * Throws if any save fails.
-     */
-    async submit() {
-      if (!product?.id) throw new Error('Product not created yet');
-
-      // decide which drafts look complete
-      const toSave = drafts.filter(d => d?.colour?.trim() && d?.image_key);
-      if (!toSave.length) return true;
-
-      for (const d of toSave) {
-        // prepare dimensions parse (like VariantDraft validation)
-        let dims = null;
-        if (d.dimensions && String(d.dimensions).trim() !== '') {
-          try { dims = typeof d.dimensions === 'string' ? JSON.parse(d.dimensions) : d.dimensions; }
-          catch { throw new Error('Dimensions must be valid JSON'); }
-        }
+      if (editing.id) {
+        const payload = {
+          colour: editing.colour.trim(),
+          description: editing.description?.trim() || null,
+          dimensions: dimsFrom(editing),
+        };
+        if (editing.image_key) payload.image_key = editing.image_key;
+        await updateVariant(editing.id, payload);
+      } else {
         await createVariant({
           product_id: product.id,
-          colour: d.colour.trim(),
-          description: d.description?.trim() || null,
-          dimensions: dims,
-          image_key: d.image_key,
+          colour: editing.colour.trim(),
+          description: editing.description?.trim() || null,
+          dimensions: dimsFrom(editing),
+          image_key: editing.image_key,
         });
       }
+      setEditing(null);      // auto close after save
       await refresh();
-      // clear only the ones we saved; keep incomplete drafts for later
-      const remaining = drafts.filter(d => !(d?.colour?.trim() && d?.image_key));
-      pushChange(remaining.length ? remaining : [{ id: 1 }]);
-      return true;
-    },
+      setNote('Variant saved.');
+    } finally {
+      setBusy(false);
+      setTimeout(()=>setNote(''), 1600);
+    }
+  };
 
-    /** Optional helpers the parent might use */
-    getDrafts: () => drafts
+  const onDelete = async (v) => {
+    if (!window.confirm('Delete this variant permanently?')) return;
+    try {
+      await deleteVariant(v.id);
+      await refresh();
+    } catch (e) {
+      setNote('Failed to delete'); setTimeout(()=>setNote(''),1600);
+    }
+  };
+
+  useImperativeHandle(ref, () => ({
+    async submit() {
+      if (editing && editing.colour?.trim() && (editing.id || editing.image_key)) await doSave();
+      return true;
+    }
   }));
+
+  const hasExisting = existing.length > 0;
 
   return (
     <section className="prod-scope">
-      <div className="max-w-5xl mx-auto px-4 py-6">
+      <div className="max-w-6xl mx-auto px-4 py-6">
         <div className="um-title">Variants</div>
 
-        {/* Existing variants */}
-        {existing.length > 0 && (
-          <div className="um-grid um-grid-square" style={{ marginTop: 8 }}>
-            {existing.map(v => (
-              <div key={v.id} className="um-card um-card-vertical">
-                <div className="um-avatar um-avatar-ring" style={{ background:'#f8fafc' }}>
-                  {v.colour?.slice(0,2)?.toUpperCase() || 'V'}
-                </div>
-                <div className="um-card-text">
-                  <div className="name">{v.colour}</div>
-                  <div className="meta">Variant ID #{v.id}</div>
-                </div>
-              </div>
-            ))}
+        {hasExisting && (
+          <div className="cards">
+            {existing.map(v => <VariantCard key={v.id} v={v} onEdit={onEdit} onDelete={onDelete} />)}
           </div>
         )}
 
-        {/* Draft editors */}
-        {drafts.map(d => (
-          <VariantDraft
-            key={d.id}
-            value={d}
-            onChange={(patch) => updDraft(d.id, patch)}
-            onRemove={() => removeDraft(d.id)}
-            onSave={(payload) => saveOne({ ...d, ...payload })}
-            busy={busy}
-          />
-        ))}
-
-        <div className="actions" style={{ marginTop: 12 }}>
-          <button type="button" className="btn" onClick={addDraft} disabled={busy}>+ Add variant</button>
-          {/* No Next button here — parent owns navigation */}
+        <div style={{ marginTop: hasExisting ? 20 : 8 }}>
+          {editing ? (
+            <Editor value={editing} onChange={setEditing} onCancel={()=>setEditing(null)} onSave={doSave} busy={busy} />
+          ) : (
+            <div style={{ display:'flex', justifyContent:'flex-end' }}>
+              <button className="btn add" onClick={onAdd} type="button">+ Add variant</button>
+            </div>
+          )}
         </div>
 
-        {note && <div className="pill ok" style={{ marginTop: 10 }}>{note}</div>}
+        {note && <div className="um-msg" style={{ marginTop:12 }}>{note}</div>}
       </div>
+
+      {/* Local CSS so grid/cards look like your mock */}
+      <style>{`
+        .cards{ display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:18px; }
+        .card{ border:1px solid #e7edf6; border-radius:18px; background:#fbfdff; padding:14px; transition:box-shadow .15s ease, transform .15s ease; }
+        .card:hover{ box-shadow: var(--um-shadow); transform: translateY(-2px); }
+        .card-img{ width:100%; height:240px; border:1px solid var(--um-border); border-radius:14px;
+                   overflow:hidden; background:#f3f4f6; }
+        .card-img img{ width:100%; height:100%; object-fit:cover; display:block; }
+        .card-ph{ width:100%; height:100%; background:#eef2f7; }
+        .card-body{ padding-top:10px; text-align:center; }
+        .title{ font-weight:800; }
+        .meta{ color:#6b7280; font-size:14px; margin-top:4px; }
+        .chips{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:8px; }
+        .status{ padding:4px 10px; border-radius:9999px; font-size:12px; border:1px solid var(--um-border); }
+        .status.on{ background:#e7f8ef; color:#065f46; border-color:#b7e7cd; }
+        .status.off{ background:#f4f5f7; color:#6b7280; }
+
+        .panel{ border:1px solid var(--um-border); border-radius:18px; background:#fff;
+                box-shadow: var(--um-shadow); padding:18px; }
+        .panel-grid{ display:grid; grid-template-columns:260px 1fr; gap:18px; align-items:start; }
+        .panel-form{ display:flex; flex-direction:column; gap:12px; }
+        .dims{ display:flex; gap:10px; }
+        .um-input.dim{ width:90px; text-align:center; }
+
+        .uploader{ position:relative; width:240px; height:240px; border:2px dashed #e5e7eb;
+                   border-radius:14px; background:#f9fafb; overflow:hidden; }
+        .u-img{ width:100%; height:100%; object-fit:cover; display:block; }
+        .u-empty{ height:100%; display:grid; place-items:center; color:#9aa6b2; gap:8px; font-weight:600; }
+        .u-empty .plus{ width:28px; height:28px; line-height:28px; text-align:center;
+                        border:2px solid #cbd5e1; border-radius:8px; font-size:20px; }
+        .u-click{ position:absolute; inset:0; }
+
+        .actions{ display:flex; gap:12px; justify-content:flex-end; }
+        .actions.mid{ justify-content:center; }
+        .btn{ padding:10px 14px; border:1px solid var(--um-border); border-radius:12px; font-weight:700; }
+        .btn.primary{ color:#fff; background:#111827; border-color:#111827; }
+        .btn.add{ background:#2563eb; color:#fff; border-color:#2563eb; }
+        .btn.warn{ background:#f59e0b; color:#fff; border-color:#f59e0b; }
+        .btn.danger{ background:#ef4444; color:#fff; border-color:#ef4444; }
+        .btn.success{ background:#10b981; color:#fff; border-color:#10b981; }
+      `}</style>
     </section>
   );
 });

@@ -48,6 +48,9 @@ router.put('/products/:id/suppliers', authenticate, checkPermission('product.sup
 router.get('/products/:id/variants', authenticate, checkPermission('variant.list'), (req, res) => forward(req, res, 'get', `/products/${req.params.id}/variants`));
 router.post('/variants', authenticate, checkPermission('variant.create'), (req, res) => forward(req, res, 'post', '/variants'));
 router.put('/variants/:id', authenticate, checkPermission('variant.edit'), (req, res) => forward(req, res, 'put', `/variants/${req.params.id}`));
+router.delete('/variants/:id', authenticate, checkPermission('variant.delete'),
+  (req, res) => forward(req, res, 'delete', `/variants/${req.params.id}`)
+);
 //router.put('/variants/:id/active', authenticate, checkPermission('variant.activate'), (req, res) => forward(req, res, 'put', `/variants/${req.params.id}/active`));
 
 // UOMs
