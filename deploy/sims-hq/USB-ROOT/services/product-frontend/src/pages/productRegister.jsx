@@ -34,16 +34,12 @@ export default function ProductRegisterPage() {
   // Step 1 validity (computed from StepIdentity draft)
 const canProceedFromIdentity = useMemo(() => {
   const d = identityDraft || {};
-  const haveBarcode = d?.autoBarcode || ((d?.barcode || '').trim().length > 0);
-  return (
-    haveBarcode &&
-    (d?.producer || '').trim() &&
-    (d?.hsn_code || '').trim() &&
-    d?.gst !== '' &&
-    Number(d?.department_id) > 0 &&
-    Number(d?.category_id) > 0 &&
-    Number(d?.brand_id) > 0
-  );
+  const haveBarcode = d.autoBarcode || ((d.barcode || '').trim().length > 0);
+  const validHsn = /^\d{6}$/.test(String(d.hsn_code || ''));
+  const haveDept  = Number(d.department_id) > 0 || !!(d.department && d.department.trim());
+  const haveCat   = Number(d.category_id)  > 0 || !!(d.category && d.category.trim());
+  const haveBrand = Number(d.brand_id)     > 0 || !!(d.brand && d.brand.trim());
+  return haveBarcode && (d.producer || '').trim() && validHsn && haveDept && haveCat && haveBrand;
 }, [identityDraft]);
 
   const [uomDrafts, setUomDrafts] = useState([]);

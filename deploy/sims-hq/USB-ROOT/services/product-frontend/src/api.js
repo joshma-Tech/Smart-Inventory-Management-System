@@ -126,6 +126,9 @@ export const deleteHSNSchedule = (hsn, effective_from) =>
   req(`/hsn-gst/${encodeURIComponent(hsn)}?${new URLSearchParams({ effective_from }).toString()}`, {
     method: 'DELETE'
   });
+
+
+
 /* =======================
    MEDIA (via API Gateway)
    ======================= */
@@ -165,3 +168,10 @@ export function mediaURL(key) {
   // stream through gateway (cache-friendly)
   return `${MEDIA_BASE}/${encodeURIComponent(key)}`;
 }
+
+  /* =======================
++   COLORS
++   ======================= */
+export const listColors = () => req(`/colors`);
+export const createColor = (data) =>
+    req(`/colors`, { method: 'POST', body: JSON.stringify(data) });

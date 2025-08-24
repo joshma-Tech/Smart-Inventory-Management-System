@@ -219,15 +219,9 @@ useEffect(() => {
   /* required to proceed */
 const canNext = useMemo(() => {
   const haveBarcode = autoBarcode ? true : Boolean((barcode || '').trim());
-  const validHsn    = /^\d{6}$/.test(String(hsn || ''));  // must be 6 digits
-  return (
-    haveBarcode &&
-    (producer || '').trim() &&
-    validHsn &&
-    gst !== '' &&
-    deptId && catId && brandId
-  );
-}, [autoBarcode, barcode, producer, hsn, gst, deptId, catId, brandId]);
+  const validHsn    = /^\d{6}$/.test(String(hsn || ''));
+  return haveBarcode && (producer || '').trim() && validHsn && deptId && catId && brandId;
+}, [autoBarcode, barcode, producer, hsn, deptId, catId, brandId]);
   /* ensure pending refs exist on server; returns numeric id (falls back to local id if route missing) */
   const ensureRef = async (kind, id) => {
     if (!isTmp(id)) return Number(id);
@@ -341,7 +335,7 @@ const submit = async () => {
 
   useImperativeHandle(ref, () => ({
     submit,
-    isValid: () => canNext,
+    isValid: canNext,
     getDraft: () => ({
       product_id: productId,
       barcode: autoBarcode ? "" : barcode,

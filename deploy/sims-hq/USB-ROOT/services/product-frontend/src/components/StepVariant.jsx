@@ -1,7 +1,7 @@
 // src/components/StepVariant.jsx
 import { useEffect, useImperativeHandle, useState, forwardRef } from 'react';
 import MediaUploader from './MediaUploader.jsx';
-import { listVariants, createVariant, updateVariant, deleteVariant, mediaURL } from '../api';
+import { listVariants, createVariant, updateVariant, deleteVariant, mediaURL, listColors, createColor } from '../api';
 
 const GW_PREFIX = '/product/media/';
 const urlFromKey = (k) => (k ? GW_PREFIX + encodeURIComponent(k) : '');
@@ -91,7 +91,7 @@ function ImageBox({ previewURL, setImageKey }) {
   );
 }
 
-function Editor({ value, onChange, onCancel, onSave, busy }) {
+function Editor({ value, onChange, onCancel, onSave, busy, colors = [], onAddColor }) {
   const patch = (p) => onChange({ ...value, ...p });
   const keep4 = (s) => (s ?? '').toString().replace(/\D/g,'').slice(0,4);
 
@@ -111,10 +111,33 @@ function Editor({ value, onChange, onCancel, onSave, busy }) {
         
 
         <div className="panel-form">
-          <label className="um-field">
+        <label className="um-field">
             <span className="um-label">Variant colour <span className="req">*</span></span>
-            <input className="um-input" placeholder="e.g., Blue / Red / Green"
-              value={value.colour} onChange={(e)=>patch({ colour:e.target.value })} />
+            <div className="um-input-row" style={{ alignItems: 'center', gap: '8px' }}>
+              <select
+                className="um-input color"
+                style={{ flex: '0 0 220px' }}
+                value={value.colour}
+                onChange={(e) => patch({ colour: e.target.value })}
+              >
+                <option value="">— Select colour —</option>
+                {colors.map((c) => (
+                  <option key={c.id ?? c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="btn sm"
+                type="button"
+                onClick={async () => {
+                  const added = await onAddColor?.();
+                  if (added) patch({ colour: added });
+                }}
+              >
+                + New
+              </button>
+            </div>
           </label>
 
           <label className="um-field">
@@ -149,7 +172,9 @@ function Editor({ value, onChange, onCancel, onSave, busy }) {
 }
 
 const StepVariant = forwardRef(function StepVariant({ product }, ref) {
+
   const [existing, setExisting] = useState([]);
+  const [colors, setColors] = useState([]);
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -159,7 +184,29 @@ const StepVariant = forwardRef(function StepVariant({ product }, ref) {
     const r = await listVariants(product.id);
     setExisting(r?.data || r || []);
   };
-  useEffect(()=>{ refresh().catch(console.error); }, [product?.id]);
+  useEffect(()=>{ listColors().then(r=>setColors(r?.data || r || [])).catch(()=>setColors([])); }, []);
+
+  async function handleAddColor() {
+    const name = (window.prompt('New colour name?') || '').trim();
+    if (!name) return null;
+    const hex = (window.prompt('Hex (optional, e.g. #FF0000)') || '').trim() || null;
+    try {
+      const res = await createColor({ name, hex });
+      const created = res?.data || res;
+      // refresh colors list
+      const fresh = await listColors().catch(() => null);
+      if (fresh) setColors(fresh.data || fresh || []);
+      return created?.name || name;
+    } catch (err) {
+      console.error('createColor failed', err);
+      alert('Failed to add colour');
+      return null;
+    }
+  }
+
+  useEffect(() => {
+    refresh().catch(console.error);
+  }, [product?.id]);
 
   const onAdd  = () => setEditing(emptyEdit());
   const onEdit = (v) => {
@@ -248,7 +295,7 @@ const StepVariant = forwardRef(function StepVariant({ product }, ref) {
 
         <div style={{ marginTop: hasExisting ? 20 : 8 }}>
           {editing ? (
-            <Editor value={editing} onChange={setEditing} onCancel={()=>setEditing(null)} onSave={doSave} busy={busy} />
+            <Editor colors={colors} onAddColor={handleAddColor} value={editing} onChange={setEditing} onCancel={()=>setEditing(null)} onSave={doSave} busy={busy} />
           ) : (
             <div style={{ display:'flex', justifyContent:'flex-end' }}>
               <button className="btn add" onClick={onAdd} type="button">+ Add variant</button>
@@ -256,7 +303,7 @@ const StepVariant = forwardRef(function StepVariant({ product }, ref) {
           )}
         </div>
 
-        {note && <div className="um-msg" style={{ marginTop:12 }}>{note}</div>}
+        {note && <div  className="um-msg" style={{ marginTop:12 }}>{note}</div>}
       </div>
 
       {/* Local CSS so grid/cards look like your mock */}
@@ -299,6 +346,10 @@ const StepVariant = forwardRef(function StepVariant({ product }, ref) {
         .btn.warn{ background:#f59e0b; color:#fff; border-color:#f59e0b; }
         .btn.danger{ background:#ef4444; color:#fff; border-color:#ef4444; }
         .btn.success{ background:#10b981; color:#fff; border-color:#10b981; }
+
+        .panel-form .um-input-row{ display:flex; gap:10px; align-items:center; }
+        .panel-form select.um-input.color{ flex:0 0 220px; width:auto; }
+        .btn.sm{ padding:8px 10px; font-size:13px; }
       `}</style>
     </section>
   );

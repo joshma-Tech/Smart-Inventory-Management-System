@@ -76,4 +76,10 @@ router.get('/categories', authenticate, (req,res)=>forward(req,res,'get','/categ
 router.post('/categories', authenticate, (req,res)=>forward(req,res,'post','/categories'));
 router.get('/brands', authenticate, (req,res)=>forward(req,res,'get','/brands'));
 router.post('/brands', authenticate, (req,res)=>forward(req,res,'post','/brands'));
+
+// routes/product.js
+router.get('/colors',        authenticate, (req,res)=>forward(req,res,'get',  '/colors'));
+router.post('/colors',       authenticate, (req,res)=>forward(req,res,'post', '/colors'));
+router.put('/colors/:id',    authenticate, (req,res)=>forward(req,res,'put',  `/colors/${req.params.id}`));
+router.delete('/colors/:id', authenticate, (req,res)=>forward(req,res,'delete',`/colors/${req.params.id}`));
 export default router;
