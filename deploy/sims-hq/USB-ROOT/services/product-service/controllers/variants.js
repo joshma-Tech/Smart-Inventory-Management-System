@@ -1,5 +1,5 @@
 // services/product-service/controllers/variants.js
-const { Product, ProductVariant, Sequelize } = require('../models');
+const { Product, ProductVariant, Color, Sequelize } = require('../models');
 const { Op } = Sequelize;
 
 const sendError = (res, s, m, extra = {}) => res.status(s).json({ ok: false, message: m, ...extra });
@@ -9,6 +9,19 @@ const parseJsonMaybe = (v) => {
   if (typeof v === 'object') return v;
   if (typeof v === 'string' && v !== '') { try { return JSON.parse(v); } catch { return v; } }
   return v;
+};
+
+// Find a Color.id by name (case-insensitive). Returns null if not found.
+const findColorIdByName = async (name) => {
+  const n = norm(name);
+  if (!n) return null;
+  const row = await Color.findOne({
+    where: Sequelize.where(
+      Sequelize.fn('LOWER', Sequelize.col('name')),
+      n.toLowerCase()
+    ),
+  });
+  return row?.id || null;
 };
 
 // Build gateway URL from MinIO key
@@ -27,6 +40,23 @@ const ciColourWhere = (product_id, colour) => ({
   product_id,
   [Op.and]: [Sequelize.where(Sequelize.fn('LOWER', Sequelize.col('colour')), norm(colour).toLowerCase())],
 });
+const resolveColorId = async (maybeId, colourName) => {
+  const idNum = Number(maybeId);
+  if (Number.isFinite(idNum) && idNum > 0) return idNum;
+
+  const name = (typeof colourName === 'string' ? colourName.trim() : '') || null;
+  if (!name) return null;
+
+  const row = await Color.findOne({
+    where: Sequelize.where(
+      Sequelize.fn('LOWER', Sequelize.col('name')),
+      name.toLowerCase()
+    ),
+    attributes: ['id'],
+  });
+  return row ? row.id : null;
+};
+
 
 exports.listForProduct = async (req, res) => {
   try {
@@ -55,9 +85,11 @@ exports.create = async (req, res) => {
     const exists = await ProductVariant.findOne({ where: ciColourWhere(product_id, colour) });
     if (exists) return sendError(res, 409, 'Variant colour already exists for this product');
 
+    const color_id = await resolveColorId(req.body.color_id, colour);
     const row = await ProductVariant.create({
       product_id,
       colour,
+      color_id,
       image_url,
       description: norm(description) || null,
       dimensions: parseJsonMaybe(dimensions),
@@ -91,7 +123,12 @@ exports.update = async (req, res) => {
         if (dup) return sendError(res, 409, 'Variant colour already exists for this product');
       }
       payload.colour = newColour;
-    }
+     payload.color_id = await resolveColorId(payload.color_id, newColour);
+  } else if (payload.color_id !== undefined) {
+    // colour unchanged but client sent a color_id — normalize it
+    payload.color_id = await resolveColorId(payload.color_id, row.colour);
+   }
+    
 
     if (payload.image_key !== undefined || payload.image_url !== undefined) {
       const newUrl = getImageUrlFromBody(payload);
