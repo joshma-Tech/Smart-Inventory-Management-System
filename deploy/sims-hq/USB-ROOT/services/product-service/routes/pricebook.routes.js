@@ -13,7 +13,11 @@ router.get('/products/:id/pricebook', auth, PB.listForProduct);
 // upsert/replace pricebook rows for a product (send array of rows in body)
 router.put('/products/:id/pricebook', auth, PB.upsertForProduct);
 
-// (optional) export CSV
-// router.get('/products/:id/pricebook/export', auth, PB.exportCsv);
+
+// enable/disable a price row
+router.patch('/pricebook/:id/active', auth, PB.setActive);
+
+// hard delete a price row
+router.delete('/pricebook/:id', auth, PB.deleteRow);
 
 module.exports = router;
