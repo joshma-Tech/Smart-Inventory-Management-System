@@ -1,4 +1,4 @@
-/* ===== Left 90% (#F8F8F8) + Right 10% (jet black) ===== */
+/* ===== Left 75% (#F8F8F8) + Right 25% (jet black) ===== */
 
 :root{
   --leftBg:#F8F8F8;
@@ -21,11 +21,11 @@
 
 * { box-sizing: border-box; }
 
-/* Grid: left grows, right at 10% but never < 240px */
+/* Grid: left grows, right fixed at 25% (min 240px) */
 .login-page{
   min-height: 100vh;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 10%);
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 25%);
 }
 
 /* Left side: soft grey; reserve space on top for future text */
@@ -35,7 +35,7 @@
   grid-template-rows: 140px 1fr;   /* pushes image down a bit */
   padding: 32px;
 }
-.hero-text{ /* empty for now, room for your copy later */ }
+.hero-text{ /* empty for now */ }
 .hero-image-wrap{
   display: flex;
   align-items: center;
@@ -59,11 +59,11 @@
   border-left: 1px solid rgba(255,255,255,.06);
 }
 
-/* Professional, standard heading */
+/* Professional heading */
 .portal-title{
   margin: 2px 0 8px 0;
   text-align: center;
-  font-weight: 600;                     /* toned-down, professional */
+  font-weight: 600;
   font-size: clamp(18px, 2vw, 22px);
   letter-spacing: .005em;
   color: #ffffff;
@@ -139,7 +139,7 @@
   place-items: center;
   cursor: pointer;
   padding: 0;
-  border-radius: 999px; /* just the eye pill, looks like your reference */
+  border-radius: 999px; /* just the eye pill */
 }
 
 /* Rectangular red button */
