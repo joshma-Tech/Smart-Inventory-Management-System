@@ -1,155 +1,148 @@
-/* =========================================================
-   Admin Login — Left hero + Right sidebar glass login
-   Background image: src/assets/login-bg1.png
-   ========================================================= */
+/* ===== Left 90% (#F8F8F8) + Right 10% (jet black) ===== */
 
-/* neutralize global body rules from index.css */
-body {
-  display: block;
-  margin: 0;
-  min-height: 100vh;
-  font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-}
-
-/* ---- tokens ---- */
 :root{
-  --ink: #111827;            /* very dark text */
-  --ink-2: #1f2937;
-  --ink-3: #374151;
+  --leftBg:#F8F8F8;
+  --rightBg:#000000;
 
-  --cardGlass: rgba(255,255,255,.65);
-  --cardStroke: rgba(255,255,255,.85);
+  --ink:#111827;
+  --muted:#6b7280;
 
-  --fieldBg: rgba(255,255,255,.9);
-  --fieldStroke: #d1d5db;
+  --fieldBg:#ffffff; --fieldStroke:#cbd5e1;
+  --btn:#dc2626;      --btnHover:#b91c1c; --btnTxt:#ffffff;
 
-  --btn: #1d4ed8;
-  --btnHover: #1e40af;
-  --btnTxt: #fff;
+  --success:#16a34a; --danger:#dc2626;
 
-  --ring: 0 0 0 4px rgba(59,130,246,.28);
-  --success:#16a34a;
-  --danger:#dc2626;
+  /* rectangle corners */
+  --rField:0px; --rBtn:0px;
 
-  --blur: 18px;
-  --rCard: 14px;
-  --rField: 10px;
-  --rBtn: 10px;
-
-  --shCard: 0 22px 48px rgba(0,0,0,.25);
-  --shField: inset 0 1px 0 rgba(255,255,255,.25), 0 6px 14px rgba(0,0,0,.14);
+  --shField:inset 0 1px 0 rgba(255,255,255,.7), 0 8px 18px rgba(0,0,0,.10);
+  --ring:0 0 0 4px rgba(239,68,68,.18);
 }
 
-/* ---- page grid ---- */
+* { box-sizing: border-box; }
+
+/* Grid: left grows, right at 10% but never < 240px */
 .login-page{
   min-height: 100vh;
   display: grid;
-  grid-template-columns: 1fr 520px;       /* right = sidebar width */
-  gap: 24px;
-  background: url('/src/assets/login-bg1.png') no-repeat left center / contain, #f8fafc;
-  padding: 24px 24px 24px 48px;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 10%);
 }
 
-/* left hero area (keeps image visible; text pinned near top) */
-.hero{
-  position: relative;
+/* Left side: soft grey; reserve space on top for future text */
+.left-hero{
+  background: var(--leftBg);
+  display: grid;
+  grid-template-rows: 140px 1fr;   /* pushes image down a bit */
+  padding: 32px;
+}
+.hero-text{ /* empty for now, room for your copy later */ }
+.hero-image-wrap{
   display: flex;
-  align-items: flex-start;
-}
-.login-info{
-  align-self: flex-start;
-  margin-top: clamp(16px, 8vh, 80px);     /* near the top like Apple hero */
-  max-width: 720px;
-}
-
-/* Apple-style typography */
-.main-title{
-  font-size: clamp(32px, 5vw, 56px);
-  font-weight: 800;
-  line-height: 1.1;
-  color: var(--ink);
-  margin: 0 0 12px 0;
-}
-.slogan-head{
-  font-size: clamp(22px, 3.5vw, 32px);
-  font-weight: 700;
-  color: var(--ink-2);
-  margin: 0 0 10px 0;
-  line-height: 1.2;
-}
-.slogan-sub{
-  font-size: clamp(16px, 2vw, 20px);
-  color: var(--ink-3);
-  max-width: 44ch;
-  margin: 0;
-  line-height: 1.5;
-}
-
-/* right sidebar rail */
-.login-rail{
-  display: flex;
-  align-items: center;      /* vertical center in the rail */
+  align-items: center;
   justify-content: center;
-  padding-right: 12px;
+}
+.hero-image{
+  width: 100%;
+  max-width: 980px;
+  height: auto;
+  object-fit: contain;
 }
 
-/* wide, glassy login card */
+/* Right rail: jet black; content at TOP */
+.right-rail{
+  background: var(--rightBg);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 16px;
+  border-left: 1px solid rgba(255,255,255,.06);
+}
+
+/* Professional, standard heading */
+.portal-title{
+  margin: 2px 0 8px 0;
+  text-align: center;
+  font-weight: 600;                     /* toned-down, professional */
+  font-size: clamp(18px, 2vw, 22px);
+  letter-spacing: .005em;
+  color: #ffffff;
+}
+
+/* thin divider with soft shadow */
+.title-divider{
+  height: 1px;
+  margin: 6px auto 14px auto;
+  width: 92%;
+  background: rgba(255,255,255,.22);
+  box-shadow: 0 8px 16px rgba(0,0,0,.45);
+  border-radius: 999px;
+}
+
+/* Narrow, rectangular form */
 .login-card{
   width: 100%;
-  max-width: 520px;         /* longer/wider like sample */
-  border-radius: var(--rCard);
-  background: var(--cardGlass);
-  backdrop-filter: blur(var(--blur)) saturate(160%);
-  -webkit-backdrop-filter: blur(var(--blur)) saturate(160%);
-  border: 1px solid var(--cardStroke);
-  box-shadow: var(--shCard);
-  padding: 28px 26px;
+  max-width: 320px;      /* reduced width */
 }
 
-/* header within card */
-.login-header{
-  text-align: center;
-  margin-bottom: 18px;
-}
-.login-title{
-  font-size: 1.1rem;
-  font-weight: 800;
-  color: var(--ink);
-}
-.login-subtitle{
-  margin-top: 4px;
-  color: #6b7280;
-  font-size: .9rem;
-}
+/* Form */
+.login-form{ display: grid; gap: 12px; }
 
-/* form */
-.login-form{
-  display: grid;
-  gap: 12px;
-}
+/* Field wrapper for icons */
+.field{ position: relative; }
 
-/* inputs */
 .input{
   height: 46px;
   width: 100%;
   border-radius: var(--rField);
   border: 1px solid var(--fieldStroke);
   background: var(--fieldBg);
-  color: #111;
-  padding: 10px 14px;
+  color: #0f172a;
+  padding: 10px 44px 10px 44px;  /* room for icons both sides */
   font-size: 1rem;
   outline: none;
   box-shadow: var(--shField);
   transition: border-color .18s, box-shadow .18s, transform .06s, background .18s;
 }
-.input::placeholder{ color:#6b7280; }
+.input::placeholder{ color:#94a3b8; }
 .input:focus{
   border-color: var(--btn);
   box-shadow: var(--ring), var(--shField);
   transform: translateY(-1px);
 }
 
-/* button */
+/* Left icon */
+.icon-left{
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  color: #64748b;
+}
+
+/* Right icon button (eye) */
+.icon-right{
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border: 1px solid #cbd5e1;
+  background: #e5e7eb;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  border-radius: 999px; /* just the eye pill, looks like your reference */
+}
+
+/* Rectangular red button */
 .btn{
   height: 46px;
   border-radius: var(--rBtn);
@@ -157,29 +150,22 @@ body {
   background: var(--btn);
   color: var(--btnTxt);
   font-weight: 700;
+  font-size: 1rem;
   cursor: pointer;
   transition: background .2s, transform .06s;
 }
 .btn:hover{ background: var(--btnHover); }
 .btn:active{ transform: translateY(1px); }
-.btn:disabled{ opacity: .6; cursor: not-allowed; }
+.btn:disabled{ opacity:.6; cursor:not-allowed; }
 
-/* message */
-.message{
-  margin-top: 8px;
-  font-weight: 600;
-  text-align: center;
-}
+.message{ margin-top:8px; font-weight:600; text-align:center; }
 .message.success{ color: var(--success); }
 .message.error{ color: var(--danger); }
 
-/* responsive */
+/* Responsive: stack on small screens */
 @media (max-width: 1100px){
-  .login-page{
-    grid-template-columns: 1fr;          /* stack */
-    background: #f8fafc;                 /* hide big image on small screens */
-  }
-  .login-rail{ padding-right: 0; }
-  .login-card{ margin: 12px auto 24px; }
-  .login-info{ text-align: center; margin-inline: auto; }
+  .login-page{ grid-template-columns: 1fr; }
+  .left-hero{ display:none; }
+  .right-rail{ border-left:none; padding: 24px 18px; }
+  .login-card{ max-width: 360px; margin: 8px auto; }
 }
