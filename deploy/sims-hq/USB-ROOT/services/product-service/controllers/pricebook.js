@@ -234,7 +234,7 @@ exports.upsertForProduct = async (req, res) => {
       };
 
       // Upsert on (product_id, variant_id, sell_uom, mrp_inclusive)
-      await Pricebook.upsert(payload, { transaction: t });
+      await Pricebook.create(payload, { transaction: t });
       upserts += 1;
     }
 

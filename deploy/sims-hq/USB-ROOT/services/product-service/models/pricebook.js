@@ -9,21 +9,20 @@ module.exports = (sequelize, DataTypes) => {
 
   Pricebook.init(
     {
-      // NEW schema (product_id + optional variant_id)
+      // Scope
       product_id: { type: DataTypes.INTEGER, allowNull: false },
       variant_id: { type: DataTypes.INTEGER, allowNull: true },
 
-      sell_uom: { type: DataTypes.STRING(16), allowNull: false },           // must exist in product_uoms
-      base_price_excl: { type: DataTypes.DECIMAL(12, 2), allowNull: false },
-      mrp_inclusive: { type: DataTypes.DECIMAL(12, 2), allowNull: true },   // optional but recommended
+      // Pricing (MRP only; inclusive of tax)
+      sell_uom:      { type: DataTypes.STRING(16),  allowNull: false },
+      mrp_inclusive: { type: DataTypes.DECIMAL(12,2), allowNull: false },
 
-      effective_from: { type: DataTypes.DATEONLY, allowNull: false },       // YYYY-MM-DD
-      has_mrp_sticker: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+      // Loss floor (stored both ways)
+      loss_floor_inclusive: { type: DataTypes.DECIMAL(12,2), allowNull: true },
+      loss_floor_pct:       { type: DataTypes.DECIMAL(6,2),  allowNull: true },
 
-      loss_indicator_price: { type: DataTypes.DECIMAL(12, 2), allowNull: true },
-      loss_indicator_pct: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
-
-      target_margin_pct: { type: DataTypes.DECIMAL(6, 2), allowNull: true },
+      // Activation
+      is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     },
     {
       sequelize,
