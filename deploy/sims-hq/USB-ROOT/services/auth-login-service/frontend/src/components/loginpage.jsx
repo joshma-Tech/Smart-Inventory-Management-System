@@ -4,13 +4,14 @@ import './loginpage.css';
 function LoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [message, setMessage]   = useState('');
+  const [message, setMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const HOST      = window.location.hostname;
+  // derive endpoints from host (unchanged logic)
+  const HOST = window.location.hostname;
   const LOGIN_URL = '/api/login';
-  const GLOBAL    = `http://${HOST}:5176`;
+  const GLOBAL = `http://${HOST}:5176`;
 
   const handleLogin = async () => {
     if (isLoading) return;
@@ -28,7 +29,7 @@ function LoginPage() {
       if (res.ok) {
         setMessage(`🎉 Welcome ${data.username || username}!`);
         setIsSuccess(true);
-        setTimeout(() => window.location.assign(GLOBAL), 150);
+        setTimeout(() => window.location.assign(GLOBAL), 300);
       } else {
         setMessage(`❌ ${data.error || data.message || 'Invalid credentials'}`);
         setIsSuccess(false);
@@ -44,55 +45,52 @@ function LoginPage() {
 
   return (
     <div className="login-page">
-      {/* Left form side */}
-      <div className="login-left">
+      {/* Left hero */}
+      <section className="hero">
+        <div className="login-info">
+          <h1 className="main-title">Smart Inventory Management System</h1>
+          <h2 className="slogan-head">Built for real-time control.</h2>
+          <p className="slogan-sub">
+            See everything. Sync instantly. Act with certainty.
+          </p>
+        </div>
+      </section>
+
+      {/* Right sidebar login */}
+      <aside className="login-rail">
         <div className="login-card">
           <div className="login-header">
-            <div className="login-title">Admin Login</div>
-            <div className="login-subtitle">Access HQ system</div>
+            <div className="login-title">HQ Branch</div>
+            <div className="login-subtitle">Please login to your account</div>
           </div>
+
           <div className="login-form">
             <input
-              className="input"
               type="text"
+              className="input"
               placeholder="Username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
             />
             <input
-              className="input"
               type="password"
+              className="input"
               placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-            <button
-              className="btn"
-              type="button"
-              onClick={handleLogin}
-              disabled={isLoading}
-            >
+            <button className="btn" onClick={handleLogin} disabled={isLoading}>
               {isLoading ? 'Logging in…' : 'Login'}
             </button>
+
             {message && (
-              <p className={`message ${isSuccess ? 'success' : 'error'}`}>
+              <div className={`message ${isSuccess ? 'success' : 'error'}`}>
                 {message}
-              </p>
+              </div>
             )}
           </div>
         </div>
-      </div>
-
-      {/* Right visual side */}
-      <div className="login-right">
-        <div className="login-right-content">
-          <h2>Smart Inventory HQ</h2>
-          <p>
-            Secure access to manage suppliers, products, and orders.
-            Please login with your admin credentials.
-          </p>
-        </div>
-      </div>
+      </aside>
     </div>
   );
 }
