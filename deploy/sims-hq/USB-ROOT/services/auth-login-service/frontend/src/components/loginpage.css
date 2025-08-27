@@ -4,8 +4,8 @@
   --leftBg:#F8F8F8;
   --rightBg:#000000;
 
-  --ink:#111827;
-  --muted:#6b7280;
+  --ink:#111111;  /* black text as requested */
+  --muted:#1f2937;
 
   --fieldBg:#ffffff; --fieldStroke:#cbd5e1;
   --btn:#dc2626;      --btnHover:#b91c1c; --btnTxt:#ffffff;
@@ -28,14 +28,46 @@
   grid-template-columns: minmax(0, 1fr) minmax(240px, 25%);
 }
 
-/* Left side: soft grey; reserve space on top for future text */
+/* ===== Left side ===== */
 .left-hero{
   background: var(--leftBg);
   display: grid;
-  grid-template-rows: 140px 1fr;   /* pushes image down a bit */
-  padding: 32px;
+  /* push the image down a bit (was 120px) */
+  grid-template-rows: 180px 1fr;
+  padding: 24px 32px 32px;
 }
-.hero-text{ /* empty for now */ }
+
+/* Headline block (top, centered) */
+.hero-text{
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  text-align: center;
+  gap: 6px;
+  color: var(--ink);
+}
+.hero-title{
+  margin: 0;
+  color: var(--ink);
+  font-weight: 800;
+  letter-spacing: .02em;
+  font-size: clamp(28px, 4.2vw, 48px);
+}
+.hero-sub{
+  margin: 0;
+  color: var(--ink);           /* keep black as requested */
+  font-weight: 600;
+  font-size: clamp(16px, 2vw, 20px);
+}
+.hero-sub2{
+  margin: 0;
+  color: var(--ink);           /* black */
+  font-weight: 400;
+  font-size: clamp(13px, 1.6vw, 16px);
+  opacity: .9;
+}
+
 .hero-image-wrap{
   display: flex;
   align-items: center;
@@ -48,7 +80,7 @@
   object-fit: contain;
 }
 
-/* Right rail: jet black; content at TOP */
+/* ===== Right rail ===== */
 .right-rail{
   background: var(--rightBg);
   color: #f8fafc;

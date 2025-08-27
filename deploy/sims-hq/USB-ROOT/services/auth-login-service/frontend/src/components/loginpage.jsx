@@ -46,9 +46,14 @@ export default function LoginPage() {
 
   return (
     <div className="login-page">
-      {/* Left: #F8F8F8 background with image slightly lower to leave room for future text */}
+      {/* Left: title/slogan on top and image below */}
       <section className="left-hero">
-        <div className="hero-text" aria-hidden="true"></div>
+        <div className="hero-text">
+          <h1 className="hero-title">Smart Inventory Management System</h1>
+          <h3 className="hero-sub">Built for real-time control.</h3>
+          <p className="hero-sub2">See everything. Sync instantly. Act with certainty.</p>
+        </div>
+
         <div className="hero-image-wrap">
           <img className="hero-image" src={heroWave} alt="" />
         </div>
