@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import './loginpage.css';
 
-import leftPanel from '../assets/leftpanel.svg';      // Asif's background (with copy baked in)
+import leftPanel from '../assets/leftpanel.svg';   // themed art w/ copy
 import portalLogo from '../assets/hq-portal-login.png';
 
 export default function LoginPage() {
@@ -46,7 +46,7 @@ export default function LoginPage() {
 
   return (
     <div className="login-page">
-      {/* LEFT: just the themed background */}
+      {/* LEFT: themed art */}
       <section className="left-hero">
         <img className="hero-bg" src={leftPanel} alt="" />
       </section>
@@ -58,31 +58,37 @@ export default function LoginPage() {
 
         <div className="login-card">
           <div className="login-form">
+            {/* Username */}
             <div className="field">
               <span className="icon-left" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-                  <path d="M12 12c2.761 0 5-2.239 5-5S14.761 2 12 2 7 4.239 7 7s2.239 5 5 5zm0 2c-4.418 0-8 2.239-8 5v1h16v-1c0-2.761-3.582-5-8-5z"/>
+                {/* Heroicons user-solid */}
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                  <path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-4.418 0-8 2.239-8 5v1h16v-1c0-2.761-3.582-5-8-5Z"/>
                 </svg>
               </span>
               <input
                 type="text"
                 className="input"
                 placeholder="Username"
+                autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
               />
             </div>
 
+            {/* Password */}
             <div className="field">
               <span className="icon-left" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
-                  <path d="M17 8h-1V6a4 4 0 10-8 0v2H7a2 2 0 00-2 2v8a2 2 0 002 2h10a2 2 0 002-2v-8a2 2 0 00-2-2zm-6 0V6a3 3 0 116 0v2h-6z"/>
+                {/* Heroicons lock-closed-solid (crisp) */}
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                  <path fillRule="evenodd" d="M12 1.5A5.25 5.25 0 0 0 6.75 6.75V9H6A2.25 2.25 0 0 0 3.75 11.25v7.5A2.25 2.25 0 0 0 6 21h12a2.25 2.25 0 0 0 2.25-2.25v-7.5A2.25 2.25 0 0 0 18 9h-.75V6.75A5.25 5.25 0 0 0 12 1.5Zm3.75 7.5V6.75a3.75 3.75 0 0 0-7.5 0V9h7.5Z" clipRule="evenodd"/>
                 </svg>
               </span>
               <input
                 type={showPw ? 'text' : 'password'}
                 className="input"
                 placeholder="Password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
@@ -93,15 +99,16 @@ export default function LoginPage() {
                 aria-label={showPw ? 'Hide password' : 'Show password'}
                 title={showPw ? 'Hide password' : 'Show password'}
               >
-                {showPw ? (
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                    <path d="M2.1 3.51L3.51 2.1l18.38 18.38-1.41 1.41-2.31-2.31A10.58 10.58 0 0112 21C6 21 1.73 16.82.46 12.82a1 1 0 010-.64c.49-1.6 1.46-3.24 2.82-4.78l-1.18-1.89zM7.7 9.1l1.54 1.54A2.99 2.99 0 0011 12a3 3 0 003 3c.35 0 .69-.06 1-.17l1.67 1.67A5 5 0 0112 17a5 5 0 01-4.3-7.9zM12 7a5 5 0 015 5c0 .46-.07.9-.2 1.32l3.3 3.3C21.89 14.72 23 13 23.54 12.18a1 1 0 000-1.36C21.89 8.8 18 5 12 5c-1.04 0-2.02.14-2.93.4l1.57 1.57C10.99 7 11.49 7 12 7z"/>
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-                    <path d="M12 5c6 0 9.89 3.8 11.54 6.82.26.44.26.92 0 1.36C21.89 16.2 18 20 12 20S2.11 16.2.46 13.18a1.2 1.2 0 010-1.36C2.11 8.8 6 5 12 5zm0 3a4 4 0 100 8 4 4 0 000-8z"/>
-                  </svg>
-                )}
+                {/* eye glyph sits above the ::before inner disc */}
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="#3b4452" style={{position:'absolute'}}>
+                  {showPw ? (
+                    /* open eye */
+                    <path d="M12 5c6 0 9.89 3.8 11.54 6.82.26.44.26.92 0 1.36C21.89 16.2 18 20 12 20S2.11 16.2.46 13.18a1.2 1.2 0 010-1.36C2.11 8.8 6 5 12 5zm0 4a4 4 0 104 4 4 4 0 00-4-4z"/>
+                  ) : (
+                    /* slashed eye */
+                    <path d="M2.1 3.51L3.51 2.1l18.38 18.38-1.41 1.41-3.22-3.22C15.5 19.73 13.86 20 12 20 6 20 2.11 16.2.46 13.18a1.2 1.2 0 010-1.36A18.7 18.7 0 015.5 7.3l-3.4-3.79zM12 7c6 0 9.89 3.8 11.54 6.82.16.28.22.6.17.92l-4.3-4.3A7.94 7.94 0 0012 7z"/>
+                  )}
+                </svg>
               </button>
             </div>
 
