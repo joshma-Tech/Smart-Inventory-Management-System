@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import './loginpage.css';
-import heroWave from '../assets/login-bg1.png'; // Vite-friendly asset import
+import redBg from '../assets/red-origin-bg3.png'; // neon background
 
 export default function LoginPage() {
   const [username, setUsername] = useState('');
@@ -46,20 +46,18 @@ export default function LoginPage() {
 
   return (
     <div className="login-page">
-      {/* Left: title/slogan on top and image below */}
+      {/* LEFT: black + flipped neon waves */}
       <section className="left-hero">
+        <img className="hero-bg" src={redBg} alt="" />
         <div className="hero-text">
           <h1 className="hero-title">Smart Inventory Management System</h1>
           <h3 className="hero-sub">Built for real-time control.</h3>
           <p className="hero-sub2">See everything. Sync instantly. Act with certainty.</p>
         </div>
-
-        <div className="hero-image-wrap">
-          <img className="hero-image" src={heroWave} alt="" />
-        </div>
+        <div />
       </section>
 
-      {/* Right: jet-black, content at TOP (25% width) */}
+      {/* RIGHT: white login (25%) */}
       <aside className="right-rail">
         <h1 className="portal-title">HQ Portal Login</h1>
         <div className="title-divider" />
@@ -82,7 +80,7 @@ export default function LoginPage() {
               />
             </div>
 
-            {/* Password with eye toggle */}
+            {/* Password */}
             <div className="field">
               <span className="icon-left" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
