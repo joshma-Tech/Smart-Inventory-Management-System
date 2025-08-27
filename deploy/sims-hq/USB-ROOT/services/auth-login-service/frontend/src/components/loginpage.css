@@ -2,18 +2,25 @@
   --leftBg:#000000;
   --rightBg:#ffffff;
 
-  /* Form look — light, thin edges */
+  /* shelf (logo area) from right-panel SVG */
+  --shelfH:120px;         /* height of the SVG header area */
+  --shelfGap:24px;        /* extra breathing room under the shelf */
+
+  /* Light, thin edges; SQUARE inputs */
   --fieldBg:#ffffff;
-  --edge:#C9D0DA;          /* thin light-grey edge */
-  --edgeFocus:#9FB0C3;     /* focus edge */
+  --edge:#C9D0DA;
+  --edgeFocus:#9FB0C3;
   --iconNavy:#0B1A3D;
-  --btn:#E2E5E6; --btnHover:#D7DCDD; --btnTxt:#111827;
 
-  --success:#16a34a; --danger:#dc2626;
+  --btn:#E2E5E6;
+  --btnHover:#D7DCDD;
+  --btnTxt:#111827;
 
-  /* soft corners (not complete curve) */
-  --rField:8px;
-  --rBtn:8px;
+  --success:#16a34a;
+  --danger:#dc2626;
+
+  --rField:0px;   /* inputs: 90° corners */
+  --rBtn:8px;     /* set 0 if you also want a square button */
 
   --focusRing:0 0 0 3px rgba(226,229,230,.45);
 }
@@ -26,12 +33,11 @@
   grid-template-columns:minmax(0,72%) minmax(320px,28%);
 }
 
-/* ===== LEFT: background only ===== */
+/* ===== LEFT ===== */
 .left-hero{ position:relative; background:var(--leftBg); overflow:hidden; }
 .hero-bg{
   position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
-  filter:contrast(1.06) brightness(0.92) saturate(1.12);
-  z-index:0;
+  filter:contrast(1.06) brightness(0.92) saturate(1.12); z-index:0;
 }
 .left-hero::after{
   content:""; position:absolute; inset:0;
@@ -39,54 +45,40 @@
   z-index:1;
 }
 
-/* ===== RIGHT: elevated white panel ===== */
+/* ===== RIGHT (SVG background shelf) ===== */
 .right-rail{
-  position:relative; background:var(--rightBg); color:#111827;
+  position:relative;
+  background-color:var(--rightBg);
+  background-image:var(--panel-bg);   /* set inline from JSX */
+  background-repeat:no-repeat;
+  background-position: top left;
+  background-size: 100% var(--shelfH);
+
+  color:#111827;
   display:flex; flex-direction:column; align-items:center;
-  padding:28px 20px 64px; border-left:none;
+
+  /* top padding pushes the form below the SVG shelf/logo */
+  padding: calc(var(--shelfH) + var(--shelfGap)) 20px 64px;
+  border-left:none;
   box-shadow:-18px 0 48px rgba(0,0,0,.28);
-}
-
-.portal-logo{ width:clamp(180px,14vw,260px); height:auto; display:block; margin:6px 0 8px; }
-
-/* Edge-to-edge shelf with soft under-shadow */
-.title-divider{
-  position:relative; align-self:stretch;
-  height:14px; margin:10px 0 22px;
-  background:linear-gradient(180deg,#ffffff 0%,#f7f8fa 100%);
-  border-radius:0; box-shadow:inset 0 1px 0 rgba(255,255,255,.85);
-}
-.title-divider::before{
-  content:""; position:absolute; left:0; right:0; top:-1px; height:1px;
-  background:rgba(0,0,0,.04);
-}
-.title-divider::after{
-  content:""; position:absolute; left:0; right:0; bottom:-10px; height:16px;
-  background:radial-gradient(120% 110% at 50% 0, rgba(0,0,0,.12) 0%, rgba(0,0,0,0) 70%);
-  opacity:.55; pointer-events:none;
 }
 
 /* ===== Form ===== */
 .login-card{ width:100%; max-width:360px; }
 .login-form{ display:grid; gap:20px; }
 
-/* One outline (thin) around icon + input */
+/* One rectangular outline around icon + input */
 .field{
   position:relative; height:56px; display:flex; align-items:center;
   background:var(--fieldBg);
   border:1px solid var(--edge);
   border-radius:var(--rField);
-  padding-left:44px;                 /* left icon space */
-  padding-right:48px;                /* eye button space */
+  padding-left:44px; padding-right:48px;
   transition:border-color .18s, box-shadow .18s, transform .06s;
 }
-.field:focus-within{
-  border-color:var(--edgeFocus);
-  box-shadow:var(--focusRing);
-  transform:translateY(-1px);
-}
+.field:focus-within{ border-color:var(--edgeFocus); box-shadow:var(--focusRing); transform:translateY(-1px); }
 
-/* The text input itself is borderless */
+/* borderless text field */
 .input{
   width:100%; height:100%;
   border:none; outline:none; background:transparent;
@@ -95,14 +87,14 @@
 }
 .input::placeholder{ color:#94a3b8; }
 
-/* Left icons */
+/* icons */
 .icon-left{
   position:absolute; left:14px; top:50%; transform:translateY(-50%);
   width:22px; height:22px; display:grid; place-items:center;
   color:var(--iconNavy); pointer-events:none;
 }
 
-/* Eye toggle like sample (rounded square cap with inner disc) */
+/* eye toggle cap (rounded square) */
 .icon-right{
   position:absolute; right:10px; top:50%; transform:translateY(-50%);
   width:38px; height:38px; border-radius:8px;
@@ -119,24 +111,20 @@
 
 /* Button: regular weight, NO border */
 .btn{
-  height:56px;
-  border-radius:var(--rBtn);
-  border:none;                               /* per Asif */
-  background:var(--btn);
-  color:var(--btnTxt);
-  font-weight:500;                           /* regular feel */
-  font-size:1rem; cursor:pointer;
-  transition:background .2s, transform .06s;
-  box-shadow:none;
+  height:56px; border-radius:var(--rBtn); border:none;
+  background:var(--btn); color:var(--btnTxt);
+  font-weight:500; font-size:1rem; cursor:pointer;
+  transition:background .2s, transform .06s; box-shadow:none;
 }
 .btn:hover{ background:var(--btnHover); }
 .btn:active{ transform:translateY(1px); }
 .btn:disabled{ opacity:.6; cursor:not-allowed; }
 
 .message{ margin-top:8px; font-weight:600; text-align:center; }
-.message.success{ color:var(--success); }
-.message.error{ color:var(--danger); }
+.message.success{ color:#16a34a; }
+.message.error{ color:#dc2626; }
 
+/* footer */
 .panel-footer{
   position:absolute; left:50%; bottom:16px; transform:translateX(-50%);
   font-size:12px; font-weight:600; color:#2563eb; opacity:.95; text-align:center;
@@ -148,6 +136,10 @@
 @media (max-width:1100px){
   .login-page{ grid-template-columns:1fr; }
   .left-hero{ display:none; }
-  .right-rail{ box-shadow:none; padding:24px 18px 56px; }
+  .right-rail{
+    box-shadow:none;
+    padding: calc(var(--shelfH) + 16px) 18px 56px;
+    background-size:100% 110px;
+  }
   .login-card{ max-width:360px; margin:8px auto; }
 }
