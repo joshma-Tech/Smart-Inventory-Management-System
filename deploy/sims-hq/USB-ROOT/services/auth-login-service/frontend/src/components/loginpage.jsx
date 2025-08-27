@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import './loginpage.css';
-import redBg from '../assets/red-origin-bg3.png';
+
+import leftPanel from '../assets/leftpanel.svg';      // Asif's background (with copy baked in)
 import portalLogo from '../assets/hq-portal-login.png';
 
 export default function LoginPage() {
@@ -17,9 +18,7 @@ export default function LoginPage() {
 
   const handleLogin = async () => {
     if (isLoading) return;
-    setIsLoading(true);
-    setMessage('');
-    setIsSuccess(null);
+    setIsLoading(true); setMessage(''); setIsSuccess(null);
     try {
       const res = await fetch(LOGIN_URL, {
         method: 'POST',
@@ -47,31 +46,18 @@ export default function LoginPage() {
 
   return (
     <div className="login-page">
-      {/* LEFT: neon background with pinned copy */}
+      {/* LEFT: just the themed background */}
       <section className="left-hero">
-        <img className="hero-bg" src={redBg} alt="" />
-        <div className="hero-text">
-          <h1 className="hero-title">Smart Operations Platform</h1>
-          <p className="hero-copy">
-            Flow Core is a modern management platform for SMBs, connecting inventory,
-            supply chain, sales, finance, and billing. With offline-first capability and
-            real-time branch sync, it ensures uninterrupted operations across multiple
-            locations.
-          </p>
-          <p className="hero-copy">
-            Use cases include retail, distribution, and service networks where reliability
-            and scalability matter.
-          </p>
-        </div>
+        <img className="hero-bg" src={leftPanel} alt="" />
       </section>
 
-      {/* RIGHT: white panel */}
+      {/* RIGHT: login panel */}
       <aside className="right-rail">
         <img className="portal-logo" src={portalLogo} alt="SIMS Flow Manager — Headquarter Portal" />
         <div className="title-divider" />
+
         <div className="login-card">
           <div className="login-form">
-            {/* Username */}
             <div className="field">
               <span className="icon-left" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
@@ -87,7 +73,6 @@ export default function LoginPage() {
               />
             </div>
 
-            {/* Password */}
             <div className="field">
               <span className="icon-left" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
@@ -132,7 +117,7 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* bottom-right credit */}
+        {/* bottom-center credit */}
         <div className="panel-footer">
           <a href="#" aria-label="AUT R&D | Academic Supervision">AUT R&amp;D | Academic Supervision</a>
         </div>
