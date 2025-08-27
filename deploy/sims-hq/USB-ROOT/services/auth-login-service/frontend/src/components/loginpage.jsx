@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import './loginpage.css';
-import redBg from '../assets/red-origin-bg3.png'; // neon background
+import redBg from '../assets/red-origin-bg3.png';
+import portalLogo from '../assets/hq-portal-login.png';
 
 export default function LoginPage() {
   const [username, setUsername] = useState('');
@@ -46,22 +47,28 @@ export default function LoginPage() {
 
   return (
     <div className="login-page">
-      {/* LEFT: black + flipped neon waves */}
+      {/* LEFT: neon background with pinned copy */}
       <section className="left-hero">
         <img className="hero-bg" src={redBg} alt="" />
         <div className="hero-text">
-          <h1 className="hero-title">Smart Inventory Management System</h1>
-          <h3 className="hero-sub">Built for real-time control.</h3>
-          <p className="hero-sub2">See everything. Sync instantly. Act with certainty.</p>
+          <h1 className="hero-title">Smart Operations Platform</h1>
+          <p className="hero-copy">
+            Flow Core is a modern management platform for SMBs, connecting inventory,
+            supply chain, sales, finance, and billing. With offline-first capability and
+            real-time branch sync, it ensures uninterrupted operations across multiple
+            locations.
+          </p>
+          <p className="hero-copy">
+            Use cases include retail, distribution, and service networks where reliability
+            and scalability matter.
+          </p>
         </div>
-        <div />
       </section>
 
-      {/* RIGHT: white login (25%) */}
+      {/* RIGHT: white panel */}
       <aside className="right-rail">
-        <h1 className="portal-title">HQ Portal Login</h1>
+        <img className="portal-logo" src={portalLogo} alt="SIMS Flow Manager — Headquarter Portal" />
         <div className="title-divider" />
-
         <div className="login-card">
           <div className="login-form">
             {/* Username */}
@@ -123,6 +130,11 @@ export default function LoginPage() {
               </div>
             )}
           </div>
+        </div>
+
+        {/* bottom-right credit */}
+        <div className="panel-footer">
+          <a href="#" aria-label="AUT R&D | Academic Supervision">AUT R&amp;D | Academic Supervision</a>
         </div>
       </aside>
     </div>
