@@ -147,6 +147,10 @@ const PriceEditor = forwardRef(function PriceEditor({ product }, ref) {
     return Array.from(set);
   };
 
+  // NEW: helper to get saved MRPs for a (variant, UOM)
+  const pricesForScope = (variant_id, sell_uom) =>
+    (pricebook || []).filter(r => r.variant_id === variant_id && r.sell_uom === sell_uom);
+
   function ensureEditor(variant_id) {
     const key = scopeKey(variant_id);
     const st  = edit[key];
@@ -264,12 +268,15 @@ const PriceEditor = forwardRef(function PriceEditor({ product }, ref) {
     const uList = uomsForVariant(variant_id);
     const showApplyAll = variants.length > 1;
 
+    // NEW: list of saved MRPs for current (variant, UOM)
+    const rows = st.selUom ? pricesForScope(variant_id, st.selUom) : [];
+
     return (
       <tr className="row-expansion">
         <td colSpan={9} onClick={(e) => e.stopPropagation()}>
           <div className="p-3 rounded border" style={{ borderColor: '#e5e7eb', background: '#fff' }}>
             <div className="grid lg:grid-cols-2 gap-4">
-              {/* LEFT: UOM chips only */}
+              {/* LEFT: UOM chips + saved MRPs */}
               <div>
                 <div className="mb-2">
                   <div className="text-sm mb-1">Sell UOM</div>
@@ -278,13 +285,34 @@ const PriceEditor = forwardRef(function PriceEditor({ product }, ref) {
                       <button
                         key={u}
                         type="button"
-                        className={`px-3 py-1.5 rounded-full border text-sm ${st.selUom === u ? 'bg-black text-white' : 'bg-white'}`}
+                        className={`px-3 py-1.5 rounded-full border text-sm ${st.selUom === u ? 'bg-red-600 text-white border-red-600' : 'bg-white'}`}
                         onClick={(e) => { e.stopPropagation(); setDirty(variant_id, { selUom: u }); }}
                       >{u}</button>
                     ))}
                     {uList.length === 0 && <span className="text-xs text-gray-500">This variant has no UOMs yet.</span>}
                   </div>
                 </div>
+
+                {/* NEW: saved MRPs list */}
+                {st.selUom && (
+                  <div className="mt-3 border rounded-lg bg-white max-h-[240px] overflow-auto">
+                    <div className="px-3 py-2 text-sm font-medium border-b bg-gray-50">
+                      MRPs for {st.selUom}
+                    </div>
+                    <ul className="divide-y">
+                      {rows.length ? rows.map(r => (
+                        <li key={r.id} className="px-3 py-2 text-sm">
+                          <div className="font-medium">MRP ₹{r.mrp_inclusive}</div>
+                          <div className="text-xs text-gray-600">
+                            Loss floor: ₹{r.loss_floor_inclusive ?? '—'} • {r.loss_floor_pct != null ? `${r.loss_floor_pct}%` : '—'} {r.is_active ? '• Active' : '• Inactive'}
+                          </div>
+                        </li>
+                      )) : (
+                        <li className="px-3 py-4 text-xs text-gray-500">No MRPs yet</li>
+                      )}
+                    </ul>
+                  </div>
+                )}
               </div>
 
               {/* RIGHT: Add/Edit form (minimal) */}
@@ -315,8 +343,6 @@ const PriceEditor = forwardRef(function PriceEditor({ product }, ref) {
                       onMouseDown={(e) => e.stopPropagation()}
                     />
                   </label>
-
-                  {/* Base (exclusive) removed */}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -411,8 +437,8 @@ const PriceEditor = forwardRef(function PriceEditor({ product }, ref) {
                     onClick={() => toggleOpen(row.id)}
                     style={{
                       cursor: 'pointer',
-                      borderLeft: isOpen ? '3px solid #111827' : undefined,
-                      background: isOpen ? '#f9fafb' : undefined
+                      borderLeft: isOpen ? '3px solid #dc2626' : undefined, // red left bar when open
+                      background: isOpen ? '#fef2f2' : undefined              // light red bg when open
                     }}
                   >
                     <td>{productCols.barcode}</td>
