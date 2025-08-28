@@ -1,0 +1,37 @@
+{
+  "name": "innovation-admin-theme",
+  "version": "1.0.0",
+  "tokens": {
+    "colors": {
+      "bgLeftStart": "#2c4ed8",
+      "bgLeftEnd": "#5cc5ff",
+      "bgRightStart": "#1d48c3",
+      "bgRightEnd": "#50b5f8",
+      "glassBg": "rgba(255,255,255,0.18)",
+      "glassStroke": "rgba(255,255,255,0.45)",
+      "fieldBg": "rgba(255,255,255,0.22)",
+      "fieldStroke": "rgba(255,255,255,0.35)",
+      "text": "#ecf2ff",
+      "muted": "#c9d7ff",
+      "btn": "#1f2937",
+      "btnText": "#ffffff",
+      "focusRing": "rgba(56, 189, 248, 0.45)",
+      "success": "#16a34a",
+      "danger": "#dc2626"
+    },
+    "radii": {
+      "container": 28,
+      "panel": 28,
+      "field": 14,
+      "button": 14
+    },
+    "blur": {
+      "glass": 20
+    },
+    "shadows": {
+      "container": "0 30px 80px rgba(0,0,0,0.35)",
+      "panel": "0 10px 30px rgba(0,0,0,0.20) inset, 0 2px 10px rgba(255,255,255,0.12)",
+      "field": "inset 0 1px 0 rgba(255,255,255,0.25), 0 10px 20px rgba(0,0,0,0.15)"
+    }
+  }
+}

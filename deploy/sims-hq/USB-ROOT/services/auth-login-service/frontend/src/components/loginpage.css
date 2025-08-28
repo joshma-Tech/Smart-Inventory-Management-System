@@ -1,0 +1,145 @@
+:root{
+  --leftBg:#000000;
+  --rightBg:#ffffff;
+
+  /* shelf (logo area) from right-panel SVG */
+  --shelfH:120px;         /* height of the SVG header area */
+  --shelfGap:24px;        /* extra breathing room under the shelf */
+
+  /* Light, thin edges; SQUARE inputs */
+  --fieldBg:#ffffff;
+  --edge:#C9D0DA;
+  --edgeFocus:#9FB0C3;
+  --iconNavy:#0B1A3D;
+
+  --btn:#E2E5E6;
+  --btnHover:#D7DCDD;
+  --btnTxt:#111827;
+
+  --success:#16a34a;
+  --danger:#dc2626;
+
+  --rField:0px;   /* inputs: 90° corners */
+  --rBtn:8px;     /* set 0 if you also want a square button */
+
+  --focusRing:0 0 0 3px rgba(226,229,230,.45);
+}
+
+*{ box-sizing:border-box; }
+
+.login-page{
+  min-height:100vh;
+  display:grid;
+  grid-template-columns:minmax(0,72%) minmax(320px,28%);
+}
+
+/* ===== LEFT ===== */
+.left-hero{ position:relative; background:var(--leftBg); overflow:hidden; }
+.hero-bg{
+  position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+  filter:contrast(1.06) brightness(0.92) saturate(1.12); z-index:0;
+}
+.left-hero::after{
+  content:""; position:absolute; inset:0;
+  background:linear-gradient(to bottom, rgba(0,0,0,.22) 0%, rgba(0,0,0,.10) 30%, rgba(0,0,0,.36) 100%);
+  z-index:1;
+}
+
+/* ===== RIGHT (SVG background shelf) ===== */
+.right-rail{
+  position:relative;
+  background-color:var(--rightBg);
+  background-image:var(--panel-bg);   /* set inline from JSX */
+  background-repeat:no-repeat;
+  background-position: top left;
+  background-size: 100% var(--shelfH);
+
+  color:#111827;
+  display:flex; flex-direction:column; align-items:center;
+
+  /* top padding pushes the form below the SVG shelf/logo */
+  padding: calc(var(--shelfH) + var(--shelfGap)) 20px 64px;
+  border-left:none;
+  box-shadow:-18px 0 48px rgba(0,0,0,.28);
+}
+
+/* ===== Form ===== */
+.login-card{ width:100%; max-width:360px; }
+.login-form{ display:grid; gap:20px; }
+
+/* One rectangular outline around icon + input */
+.field{
+  position:relative; height:56px; display:flex; align-items:center;
+  background:var(--fieldBg);
+  border:1px solid var(--edge);
+  border-radius:var(--rField);
+  padding-left:44px; padding-right:48px;
+  transition:border-color .18s, box-shadow .18s, transform .06s;
+}
+.field:focus-within{ border-color:var(--edgeFocus); box-shadow:var(--focusRing); transform:translateY(-1px); }
+
+/* borderless text field */
+.input{
+  width:100%; height:100%;
+  border:none; outline:none; background:transparent;
+  font-size:1rem; color:#0f172a; caret-color:#0f172a;
+  padding:10px 0;
+}
+.input::placeholder{ color:#94a3b8; }
+
+/* icons */
+.icon-left{
+  position:absolute; left:14px; top:50%; transform:translateY(-50%);
+  width:22px; height:22px; display:grid; place-items:center;
+  color:var(--iconNavy); pointer-events:none;
+}
+
+/* eye toggle cap (rounded square) */
+.icon-right{
+  position:absolute; right:10px; top:50%; transform:translateY(-50%);
+  width:38px; height:38px; border-radius:8px;
+  display:grid; place-items:center; cursor:pointer; padding:0;
+  background:linear-gradient(180deg,#f8fafb 0%, #eef2f6 100%);
+  border:1px solid #dfe4ea;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(16,24,40,.08);
+}
+.icon-right::before{
+  content:""; width:24px; height:24px; border-radius:999px;
+  background:radial-gradient(circle at 50% 45%, #f2f4f7 0%, #e9edf2 60%, #e3e8ee 100%);
+  display:block;
+}
+
+/* Button: regular weight, NO border */
+.btn{
+  height:56px; border-radius:var(--rBtn); border:none;
+  background:var(--btn); color:var(--btnTxt);
+  font-weight:500; font-size:1rem; cursor:pointer;
+  transition:background .2s, transform .06s; box-shadow:none;
+}
+.btn:hover{ background:var(--btnHover); }
+.btn:active{ transform:translateY(1px); }
+.btn:disabled{ opacity:.6; cursor:not-allowed; }
+
+.message{ margin-top:8px; font-weight:600; text-align:center; }
+.message.success{ color:#16a34a; }
+.message.error{ color:#dc2626; }
+
+/* footer */
+.panel-footer{
+  position:absolute; left:50%; bottom:16px; transform:translateX(-50%);
+  font-size:12px; font-weight:600; color:#2563eb; opacity:.95; text-align:center;
+}
+.panel-footer a{ color:inherit; text-decoration:none; }
+.panel-footer a:hover{ text-decoration:underline; }
+
+/* Responsive */
+@media (max-width:1100px){
+  .login-page{ grid-template-columns:1fr; }
+  .left-hero{ display:none; }
+  .right-rail{
+    box-shadow:none;
+    padding: calc(var(--shelfH) + 16px) 18px 56px;
+    background-size:100% 110px;
+  }
+  .login-card{ max-width:360px; margin:8px auto; }
+}
