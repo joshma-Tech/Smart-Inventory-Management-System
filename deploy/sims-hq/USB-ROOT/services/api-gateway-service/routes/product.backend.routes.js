@@ -42,8 +42,10 @@ router.post('/products/:id/publish', authenticate, checkPermission('product.publ
 
 // supplier links
 router.get('/products/:id/suppliers', authenticate, checkPermission('product.suppliers.view'), (req, res) => forward(req, res, 'get', `/products/${req.params.id}/suppliers`));
-router.put('/products/:id/suppliers', authenticate, checkPermission('product.suppliers.edit'), (req, res) => forward(req, res, 'put', `/products/${req.params.id}/suppliers`));
-
+router.post('/products/:id/suppliers', authenticate, checkPermission('product.suppliers.edit'), (req, res) => forward(req, res, 'post', `/products/${req.params.id}/suppliers`));
+router.delete('/products/:id/suppliers/:supplierId', authenticate, checkPermission('product.suppliers.edit'), (req, res) => forward(req, res, 'delete', `/products/${req.params.id}/suppliers/${req.params.supplierId}`));
+router.post('/products/:id/suppliers/:supplierId/primary', authenticate, checkPermission('product.suppliers.edit'), (req, res) => forward(req, res, 'post', `/products/${req.params.id}/suppliers/${req.params.supplierId}/primary`));
+router.post('/products/:id/suppliers/:supplierId/confirm-link', authenticate, checkPermission('po.confirm'), (req, res) => forward(req, res, 'post', `/products/${req.params.id}/suppliers/${req.params.supplierId}/confirm-link`));
 // variants
 router.get('/products/:id/variants', authenticate, checkPermission('variant.list'), (req, res) => forward(req, res, 'get', `/products/${req.params.id}/variants`));
 router.post('/variants', authenticate, checkPermission('variant.create'), (req, res) => forward(req, res, 'post', '/variants'));

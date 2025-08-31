@@ -232,17 +232,20 @@ services:
       - sims-network
     ports:
       - "3366:3306"  
+   
   product-service:
     container_name: product-service
     build:
       context: ./services/product-service
+    environment:
+      SUPPLIER_URL: http://supplier-backend:3220   # 👈 add this
     expose:
       - "3001"
     restart: unless-stopped
     depends_on:
       - product-mysql
     volumes:
-      - product-service_env:/app/env           # holds /app/env/.env
+      - product-service_env:/app/env
     networks:
       - sims-network
 

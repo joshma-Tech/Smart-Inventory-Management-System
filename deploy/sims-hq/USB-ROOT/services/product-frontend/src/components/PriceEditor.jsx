@@ -61,6 +61,10 @@ const PriceEditor = forwardRef(function PriceEditor({ product }, ref) {
   // per-variant editor state:
   // key -> { selUom, mrp, floorInr, floorPct, applyAll, lastEdited, dirty }
   const [edit, setEdit] = useState({});
+  const stopAll = (e) => {
+  e.stopPropagation();
+  if (e.nativeEvent?.stopImmediatePropagation) e.nativeEvent.stopImmediatePropagation();
+};
 
   /* ==== bootstrap product + variants ==== */
   useEffect(() => {
@@ -273,7 +277,14 @@ const PriceEditor = forwardRef(function PriceEditor({ product }, ref) {
 
     return (
       <tr className="row-expansion">
-        <td colSpan={9} onClick={(e) => e.stopPropagation()}>
+     <td
+  colSpan={9}
+  onPointerDownCapture={stopAll}
+  onMouseDown={stopAll}
+  onClick={stopAll}
+  onKeyDownCapture={stopAll}
+  onKeyUpCapture={stopAll}
+>
           <div className="p-3 rounded border" style={{ borderColor: '#e5e7eb', background: '#fff' }}>
             <div className="grid lg:grid-cols-2 gap-4">
               {/* LEFT: UOM chips + saved MRPs */}
@@ -317,62 +328,85 @@ const PriceEditor = forwardRef(function PriceEditor({ product }, ref) {
 
               {/* RIGHT: Add/Edit form (minimal) */}
               <form
-                className="grid gap-3"
-                onSubmit={(e) => { e.preventDefault(); doSave(variant_id); }}
-              >
+  className="grid gap-3"
+  onSubmit={(e) => { e.preventDefault(); doSave(variant_id); }}
+  onKeyDownCapture={stopAll}
+  onKeyUpCapture={stopAll}
+>
                 <div className="text-sm text-gray-600">UOM (selected): <span className="font-medium text-gray-900">{st.selUom || '-'}</span></div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="grid gap-1">
                     <span className="text-sm">MRP (inclusive) *</span>
-                    <input
-                      className="um-input"
-                      type="number" step="0.01" min="0"
-                      value={toStr(st.mrp)}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const patch = { mrp: val };
-                        if (st.lastEdited === 'inr' && st.floorInr !== '') {
-                          patch.floorPct = val === '' ? '' : String(pctFromFloor(Number(val), Number(st.floorInr)));
-                        } else if (st.lastEdited === 'pct' && st.floorPct !== '') {
-                          patch.floorInr = val === '' ? '' : String(floorFromPct(Number(val), Number(st.floorPct)));
-                        }
-                        setDirty(variant_id, patch);
-                      }}
-                      onClick={(e) => e.stopPropagation()}
-                      onMouseDown={(e) => e.stopPropagation()}
-                    />
+              <input
+  className="um-input"
+  type="text"
+  inputMode="decimal"
+  placeholder="0.00"
+  value={toStr(st.mrp)}
+  onKeyDown={stopAll}
+  onKeyUp={stopAll}
+  onKeyPress={stopAll}
+  onBeforeInput={stopAll}
+  onChange={(e) => {
+    const raw = e.target.value;
+    if (!/^$|^\d+(\.\d{0,2})?$/.test(raw)) return;
+    const patch = { mrp: raw };
+    if (st.lastEdited === 'inr' && st.floorInr !== '') {
+      patch.floorPct = raw === '' ? '' : String(pctFromFloor(Number(raw), Number(st.floorInr)));
+    } else if (st.lastEdited === 'pct' && st.floorPct !== '') {
+      patch.floorInr = raw === '' ? '' : String(floorFromPct(Number(raw), Number(st.floorPct)));
+    }
+    setDirty(variant_id, patch);
+  }}
+  onClick={stopAll}
+  onMouseDown={stopAll}
+/>
                   </label>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="grid gap-1">
                     <span className="text-sm">Loss floor (₹) *</span>
-                    <input
-                      className="um-input" type="number" step="0.01" min="0"
-                      value={toStr(st.floorInr)}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const pct = (val === '' || !st.mrp) ? '' : String(pctFromFloor(Number(st.mrp), Number(val)));
-                        setDirty(variant_id, { floorInr: val, floorPct: pct, lastEdited: 'inr' });
-                      }}
-                      onClick={(e) => e.stopPropagation()}
-                      onMouseDown={(e) => e.stopPropagation()}
-                    />
+                  <input
+  className="um-input"
+  type="text"
+  inputMode="decimal"
+  placeholder="0.00"   
+  value={toStr(st.floorInr)}
+  onKeyDownCapture={(e) => e.stopPropagation()}
+  onKeyUpCapture={(e) => e.stopPropagation()}
+  onChangeCapture={(e) => e.stopPropagation()}
+  onChange={(e) => {
+    const raw = e.target.value;
+    if (!/^$|^\d+(\.\d{0,2})?$/.test(raw)) return;
+    const pct = (raw === '' || !st.mrp) ? '' : String(pctFromFloor(Number(st.mrp), Number(raw)));
+    setDirty(variant_id, { floorInr: raw, floorPct: pct, lastEdited: 'inr' });
+  }}
+  onClick={(e) => e.stopPropagation()}
+  onMouseDown={(e) => e.stopPropagation()}
+/>
                   </label>
                   <label className="grid gap-1">
                     <span className="text-sm">Loss floor (%) *</span>
-                    <input
-                      className="um-input" type="number" step="0.01" min="0" max="100"
-                      value={toStr(st.floorPct)}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const inr = (val === '' || !st.mrp) ? '' : String(floorFromPct(Number(st.mrp), Number(val)));
-                        setDirty(variant_id, { floorPct: val, floorInr: inr, lastEdited: 'pct' });
-                      }}
-                      onClick={(e) => e.stopPropagation()}
-                      onMouseDown={(e) => e.stopPropagation()}
-                    />
+                   <input
+  className="um-input"
+  type="text"
+  inputMode="decimal"
+  placeholder="0.00"
+  value={toStr(st.floorPct)}
+  onKeyDownCapture={(e) => e.stopPropagation()}
+  onKeyUpCapture={(e) => e.stopPropagation()}
+  onChangeCapture={(e) => e.stopPropagation()}
+  onChange={(e) => {
+    const raw = e.target.value;
+    if (!/^$|^(100(\.0{0,2})?|(\d{1,2})(\.\d{0,2})?)$/.test(raw)) return;
+    const inr = (raw === '' || !st.mrp) ? '' : String(floorFromPct(Number(st.mrp), Number(raw)));
+    setDirty(variant_id, { floorPct: raw, floorInr: inr, lastEdited: 'pct' });
+  }}
+  onClick={(e) => e.stopPropagation()}
+  onMouseDown={(e) => e.stopPropagation()}
+/>
                   </label>
                 </div>
 
@@ -433,14 +467,17 @@ const PriceEditor = forwardRef(function PriceEditor({ product }, ref) {
               const isOpen = openVarId === row.id;
               return (
                 <React.Fragment key={`pv-${row.id}`}>
-                  <tr
-                    onClick={() => toggleOpen(row.id)}
-                    style={{
-                      cursor: 'pointer',
-                      borderLeft: isOpen ? '3px solid #dc2626' : undefined, // red left bar when open
-                      background: isOpen ? '#fef2f2' : undefined              // light red bg when open
-                    }}
-                  >
+                 <tr
+  onClick={(e) => {
+    if (e.target.closest('input,button,select,textarea,label')) return;
+    toggleOpen(row.id);
+  }}
+  style={{
+    cursor: 'pointer',
+    borderLeft: isOpen ? '3px solid #dc2626' : undefined,
+    background: isOpen ? '#fef2f2' : undefined
+  }}
+>
                     <td>{productCols.barcode}</td>
                     <td>{productCols.name}</td>
                     <td>{productCols.cat}</td>

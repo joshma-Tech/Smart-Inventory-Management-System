@@ -3,10 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import IntroCard from '../components/IntroCard.jsx';
 import WizardStepper from '../components/WizardStepper.jsx';
 import StepIdentity from '../components/StepIdentity.jsx';
-import StepUom from '../components/StepUom.jsx';
 import StepVariant from '../components/StepVariant.jsx';
+import StepUom from '../components/StepUom.jsx';
 import PriceEditor from '../components/PriceEditor.jsx';
+import StepSupplierLink from '../components/StepSupplierLink.jsx';  // Import Step for Supplier Links
 import { loadWizard, saveWizard, clearWizard } from '../utils/wizardStorage.js';
+import StepReview from '../components/StepReview.jsx';
 import '../styles/product.css';
 
 // Read ?pid= from the URL (number or null)
@@ -32,15 +34,15 @@ export default function ProductRegisterPage() {
   const [variantDraft, setVariantDraft] = useState(null); // reserved for later steps
 
   // Step 1 validity (computed from StepIdentity draft)
-const canProceedFromIdentity = useMemo(() => {
-  const d = identityDraft || {};
-  const haveBarcode = d.autoBarcode || ((d.barcode || '').trim().length > 0);
-  const validHsn = /^\d{6}$/.test(String(d.hsn_code || ''));
-  const haveDept  = Number(d.department_id) > 0 || !!(d.department && d.department.trim());
-  const haveCat   = Number(d.category_id)  > 0 || !!(d.category && d.category.trim());
-  const haveBrand = Number(d.brand_id)     > 0 || !!(d.brand && d.brand.trim());
-  return haveBarcode && (d.producer || '').trim() && validHsn && haveDept && haveCat && haveBrand;
-}, [identityDraft]);
+  const canProceedFromIdentity = useMemo(() => {
+    const d = identityDraft || {};
+    const haveBarcode = d.autoBarcode || ((d.barcode || '').trim().length > 0);
+    const validHsn = /^\d{6}$/.test(String(d.hsn_code || ''));
+    const haveDept  = Number(d.department_id) > 0 || !!(d.department && d.department.trim());
+    const haveCat   = Number(d.category_id)  > 0 || !!(d.category && d.category.trim());
+    const haveBrand = Number(d.brand_id)     > 0 || !!(d.brand && d.brand.trim());
+    return haveBarcode && (d.producer || '').trim() && validHsn && haveDept && haveCat && haveBrand;
+  }, [identityDraft]);
 
   const [uomDrafts, setUomDrafts] = useState([]);
 
@@ -49,12 +51,17 @@ const canProceedFromIdentity = useMemo(() => {
   const variantRef = useRef(null);
   const uomRef = useRef(null);
   const priceRef = useRef(null);
+  const supplierRef = useRef(null);  // Ref for StepSupplierLink
 
   const steps = useMemo(() => ([
     { key: 'identity', label: 'Identity' },
     { key: 'variant',  label: 'Variant' },
     { key: 'uom',      label: 'UOM' },
     { key: 'prices',   label: 'Pricebook' },
+    { key: 'supplier', label: 'Supplier Links' },  
+    { key: 'review',   label: 'Review & Finish' },
+    
+
   ]), []);
 
   /* ── hydrate on mount ─────────────────────────────────── */
@@ -63,12 +70,9 @@ const canProceedFromIdentity = useMemo(() => {
     const saved = loadWizard(pid);
 
     if (pid) {
-      // Force wizard on when pid is present in URL
       setStarted(true);
-      // Step from saved (bounded), else 0
       const nextStep = Number.isFinite(saved?.step) ? Math.min(Math.max(saved.step, 0), steps.length - 1) : 0;
       setStep(nextStep);
-      // Prefer saved.product (may carry cached fields), else minimal with id
       setProduct(saved?.product?.id ? saved.product : { id: pid });
       setIdentityDraft(saved?.drafts?.identity || {});
       setVariantDraft(saved?.drafts?.variant || []);
@@ -76,7 +80,6 @@ const canProceedFromIdentity = useMemo(() => {
       return;
     }
 
-    // Fallback: global snapshot (pre-create flow)
     const globalSaved = saved || loadWizard();
     if (globalSaved) {
       const forcedStarted = globalSaved.started || globalSaved.step > 0 || !!globalSaved.product?.id;
@@ -87,23 +90,13 @@ const canProceedFromIdentity = useMemo(() => {
       setVariantDraft(globalSaved.drafts?.variant || []);
       setUomDrafts(globalSaved.drafts?.uom || []);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /* ── persist on change ────────────────────────────────── */
   useEffect(() => {
     saveWizard(
-      {
-        started,
-        step,
-        product,
-        drafts: {
-          identity: identityDraft,
-          variant: variantDraft,
-          uom: uomDrafts,
-        },
-      },
-      product?.id || undefined // per-product key once we have an id
+      { started, step, product, drafts: { identity: identityDraft, variant: variantDraft, uom: uomDrafts } },
+      product?.id || undefined
     );
   }, [started, step, product, identityDraft, variantDraft, uomDrafts]);
 
@@ -118,9 +111,8 @@ const canProceedFromIdentity = useMemo(() => {
     try {
       if (step === 0 && identityRef.current?.submit) {
         const created = await identityRef.current.submit();
-        if (!created?.id) return; // block
-        if (!product?.id) setProduct({ id: created.id });     // don’t reset on revisits
-        // push ?pid=<id> so reload/deeplink works
+        if (!created?.id) return;
+        setProduct({ id: created.id });
         try {
           const u = new URL(window.location.href);
           u.searchParams.set('pid', created.id);
@@ -132,6 +124,8 @@ const canProceedFromIdentity = useMemo(() => {
         await uomRef.current.submit();
       } else if (step === 3 && priceRef.current?.submit) {
         await priceRef.current.submit();
+      } else if (step === 4 && supplierRef.current?.submit) {  // Step 5 for Supplier Link
+        await supplierRef.current.submit();
       }
     } catch {
       return; // block on error
@@ -145,17 +139,13 @@ const canProceedFromIdentity = useMemo(() => {
     if (idx === step) return;
     if (idx < 0 || idx > steps.length - 1) return;
 
-    // Guards: Variant/UOM/Prices require a product id.
     if (idx > 0 && !product?.id) {
-      // don't attempt submit if Step 1 is incomplete
-      if (!canProceedFromIdentity) return; // stay
-      // try soft-submit identity if available
+      if (!canProceedFromIdentity) return;
       if (identityRef.current?.submit) {
         try {
           const created = await identityRef.current.submit();
           if (created?.id) {
             setProduct(created);
-            // push ?pid=<id> so reload/deeplink works
             try {
               const u = new URL(window.location.href);
               u.searchParams.set('pid', created.id);
@@ -172,7 +162,26 @@ const canProceedFromIdentity = useMemo(() => {
     setStep(idx);
   };
 
-  /* ── render ───────────────────────────────────────────── */
+    const finish = () => {
+    try { clearWizard(product?.id); } catch {}
+    try { clearWizard(); } catch {}
+
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.delete('pid');
+      window.history.replaceState({}, '', u);
+    } catch {}
+
+    setIdentityDraft({});
+    setVariantDraft(null);
+    setUomDrafts([]);
+    setProduct(null);
+    setStep(0);
+    setStarted(false);
+    try { window.scrollTo(0, 0); } catch {}
+  };
+
+
   return (
     <div className="prod-scope">
       {!started ? (
@@ -189,18 +198,18 @@ const canProceedFromIdentity = useMemo(() => {
           />
 
           {step === 0 && (
-          <StepIdentity
-           ref={identityRef}
-           initial={{ ...identityDraft, product_id: product?.id ?? "(auto)" }}
-           onChange={setIdentityDraft}
-           />
+            <StepIdentity
+              ref={identityRef}
+              initial={{ ...identityDraft, product_id: product?.id ?? "(auto)" }}
+              onChange={setIdentityDraft}
+            />
           )}
 
           {step === 1 && (
             <StepVariant
               ref={variantRef}
               product={product}
-              drafts={Array.isArray(variantDraft) ? variantDraft : []}
+              drafts={variantDraft || []}
               onChange={setVariantDraft}
             />
           )}
@@ -222,7 +231,22 @@ const canProceedFromIdentity = useMemo(() => {
             />
           )}
 
-          {/* Sticky bottom nav (single owner). */}
+          {step === 4 && (
+            <StepSupplierLink
+              ref={supplierRef}
+              product={product}
+               onChange={(p) => setProduct(prev => (p ?? prev))}
+            />
+          )}
+            {steps[step]?.key === 'review' && (
+            <StepReview
+              product={product}
+              onJump={jumpTo}
+              onDone={finish}
+            />
+          )}
+
+
           <div className="fixed inset-x-0 bottom-0 z-10 border-t bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/75">
             <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
               <div className="text-sm text-gray-600">
@@ -232,8 +256,8 @@ const canProceedFromIdentity = useMemo(() => {
                 <button className="btn" onClick={back} disabled={step === 0}>Back</button>
                 <button
                   className="btn primary"
-                  onClick={next}
-                  disabled={(step === 0 && !canProceedFromIdentity) || step === steps.length - 1}
+                                   onClick={step < steps.length - 1 ? next : finish}
+                  disabled={step === 0 && !canProceedFromIdentity}
                 >
                   {step < steps.length - 1 ? 'Next' : 'Done'}
                 </button>
