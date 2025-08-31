@@ -11,6 +11,7 @@ router.use('/', require('./variants.routes'));
 router.use('/', require('./uoms.routes'));
 router.use('/', require('./pricebook.routes'));
 router.use('/', require('./hsn.routes'));
-router.use('/', require('./colors.routes'));   // 👈 add this line
+router.use('/', require('./colors.routes')); 
+router.use('/', require('./product-suppliers.routes'));
 
 module.exports = router;

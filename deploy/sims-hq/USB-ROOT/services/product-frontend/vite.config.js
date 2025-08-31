@@ -1,7 +1,7 @@
-// services/product-frontend/vite.config.js
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react-swc'
 import federation from '@originjs/vite-plugin-federation'
+
 export default defineConfig({
   plugins: [
     react(),
@@ -34,6 +34,11 @@ export default defineConfig({
         target: 'http://localhost:40001',
         changeOrigin: true,
         rewrite: p => p.replace(/^\/api\/media/, '/product/media'),
+      },
+      '/api/supplier': {
+        target: 'http://localhost:40001',
+        changeOrigin: true,
+        rewrite: p => p.replace(/^\/api\/supplier/, '/supplier'),
       },
     },
   },

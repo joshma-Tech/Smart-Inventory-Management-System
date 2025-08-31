@@ -1,22 +1,25 @@
-// src/api.js
 const proto = window.location.protocol;      // "http:" or "https:"
 const host  = window.location.hostname;      // localhost or LAN IP
 
-// direct to API Gateway (no nginx /api prefix)
+// Direct to API Gateway (no nginx /api prefix)
 const API_BASE   = `${proto}//${host}:40001/product`;
 const MEDIA_BASE = `${proto}//${host}:40001/product/media`;
+const SUPPLIER_BASE = `${proto}//${host}:40001/supplier`; // Add the Supplier API base
 
-// core request helper (same pattern you use elsewhere)
+// Core request helper (same pattern you use elsewhere)
+// Core request helper (same pattern you use elsewhere)
 async function req(path, opts = {}) {
-  const hasBody = opts.body !== undefined && !(opts.body instanceof FormData);
+  const base = opts.base || API_BASE;              // 👈 use override if given
+  const { base: _drop, ...rest } = opts;           // remove base from fetch opts
+  const hasBody = rest.body !== undefined && !(rest.body instanceof FormData);
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    credentials: 'include',                           // send jwt cookie
+  const res = await fetch(`${base}${path}`, {
+    credentials: 'include',                        // Send JWT cookie
     headers: {
       ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
-      ...(opts.headers || {}),
+      ...(rest.headers || {}),
     },
-    ...opts,
+    ...rest,
   });
 
   if (res.status === 403) {
@@ -25,11 +28,7 @@ async function req(path, opts = {}) {
     const msg = (payload && (payload.error || payload.message)) || 'Access denied';
     const missingFromMsg = /missing '([^']+)'/i.exec(String(msg || ''))?.[1] || null;
     const missing = payload?.missing || missingFromMsg;
-
-    try {
-      window.dispatchEvent(new CustomEvent('app:forbidden', { detail: { message: msg, missing } }));
-    } catch {}
-
+    try { window.dispatchEvent(new CustomEvent('app:forbidden', { detail: { message: msg, missing } })); } catch {}
     const err = new Error(msg);
     err.code = 'FORBIDDEN';
     if (missing) err.missing = missing;
@@ -44,7 +43,37 @@ async function req(path, opts = {}) {
   const ct = res.headers.get('content-type') || '';
   return ct.includes('application/json') ? res.json() : null;
 }
+// ===== SUPPLIERS (via /supplier on the gateway) =====
+export const listSuppliers = (params = {}) =>
+  req(`/list?${new URLSearchParams(params).toString()}`, { base: SUPPLIER_BASE });
 
+export const getSupplier = (id) =>
+  req(`/view/${id}`, { base: SUPPLIER_BASE });
+
+export const createSupplier = (data) =>
+  req(`/create`, { method: 'POST', body: JSON.stringify(data), base: SUPPLIER_BASE });
+
+export const updateSupplier = (id, data) =>
+  req(`/update/${id}`, { method: 'PUT', body: JSON.stringify(data), base: SUPPLIER_BASE });
+
+export const deleteSupplier = (id) =>
+  req(`/delete/${id}`, { method: 'DELETE', base: SUPPLIER_BASE });
+
+// ===== PRODUCT ↔ SUPPLIER LINKS (via /product on the gateway) =====
+export const getProductSuppliers = (productId) =>
+  req(`/products/${productId}/suppliers`); // uses API_BASE (/product)
+
+export const linkProductSupplier = (productId, payload) =>
+  req(`/products/${productId}/suppliers`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+export const setPrimarySupplier = (productId, supplierId) =>
+  req(`/products/${productId}/suppliers/${supplierId}/primary`, { method: 'POST' });
+
+export const unlinkProductSupplier = (productId, supplierId) =>
+  req(`/products/${productId}/suppliers/${supplierId}`, { method: 'DELETE' });
 /* =======================
    PRODUCTS
    ======================= */
@@ -165,13 +194,13 @@ export async function uploadImage(file) {
 }
 
 export function mediaURL(key) {
-  // stream through gateway (cache-friendly)
+  // Stream through gateway (cache-friendly)
   return `${MEDIA_BASE}/${encodeURIComponent(key)}`;
 }
 
-  /* =======================
-+   COLORS
-+   ======================= */
+/* =======================
+   COLORS
+   ======================= */
 export const listColors = () => req(`/colors`);
 export const createColor = (data) =>
     req(`/colors`, { method: 'POST', body: JSON.stringify(data) });
