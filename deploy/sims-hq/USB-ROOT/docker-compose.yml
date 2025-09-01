@@ -117,7 +117,7 @@ services:
     build:
       context: ./services/purchase-order-service/purchase-frontend
     ports:
-      - "5175:80"
+      - "5179:80"
     depends_on:
       - api-gateway-service
     networks:
@@ -197,6 +197,7 @@ services:
       - user-frontend
       - supplier-frontend
       - product-frontend
+      - purchase-frontend     
     networks:
       - sims-network
   

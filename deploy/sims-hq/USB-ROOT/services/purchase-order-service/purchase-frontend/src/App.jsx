@@ -1,25 +1,27 @@
-import { useEffect, useState } from "react";
-import POTable from "./components/POTable";
-import { mockPOs } from "./data/mockPos";
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import PurchaseOrders from './pages/PurchaseOrders.jsx';
+import GoodsReceipts from './pages/GoodsReceipts.jsx';
+import PurchaseInvoices from './pages/PurchaseInvoices.jsx';
+import SupplierPayments from './pages/SupplierPayments.jsx';
+import PurchaseReturns from './pages/PurchaseReturns.jsx';
+import DebitNotes from './pages/DebitNotes.jsx';
+import Ledgers from './pages/Ledgers.jsx';
+import BestSupplier from './pages/BestSupplier.jsx';
 
-export default function App() {
-  const [rows, setRows] = useState([]);
-
-  // ⇣ Use mock now; later replace with fetch to API gateway
-  useEffect(() => {
-    setRows(mockPOs);
-  }, []);
-
-  const handleView = (po) => alert(`View ${po?.id} (TODO modal/page)`);
-  const handleEdit = (po) => alert(po ? `Edit ${po.id}` : "Create new PO");
-
+export default function PurchaseApp() {
   return (
-    <div style={{ padding: 24, maxWidth: 1200, margin: "0 auto" }}>
-      <h1 style={{ marginBottom: 8 }}>Purchase Orders</h1>
-      <p style={{ marginTop: 0, color: "#666" }}>
-        Search, sort, and review purchase orders. Add new ones when ready.
-      </p>
-      <POTable rows={rows} onView={handleView} onEdit={handleEdit} />
-    </div>
+    <BrowserRouter basename="/purchase">
+      <Routes>
+        <Route index element={<Navigate to="orders" replace />} />
+        <Route path="orders" element={<PurchaseOrders />} />
+        <Route path="grn" element={<GoodsReceipts />} />
+        <Route path="invoices" element={<PurchaseInvoices />} />
+        <Route path="payments" element={<SupplierPayments />} />
+        <Route path="returns" element={<PurchaseReturns />} />
+        <Route path="debit-notes" element={<DebitNotes />} />
+        <Route path="ledgers" element={<Ledgers />} />
+        <Route path="best-supplier" element={<BestSupplier />} />
+      </Routes>
+    </BrowserRouter>
   );
 }

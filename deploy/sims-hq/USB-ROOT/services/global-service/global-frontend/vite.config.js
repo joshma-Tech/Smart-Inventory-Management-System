@@ -11,6 +11,7 @@ export default defineConfig({
         user_app: '/remotes/user_app.js',
         supplier_app: '/remotes/supplier_app.js',
         product_app: '/remotes/product_app.js',
+        purchase: '/remotes/purchase_app.js',
       },
       shared: {
         react: { singleton: true, requiredVersion: false },

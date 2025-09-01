@@ -35,5 +35,22 @@
     { "label": "Register",  "route": "/products/register",   "permissions": ["product.create"] },
     { "label": "HSN / GST", "route": "/hsn",                 "permissions": ["hsn.view"] }
   ]
+},
+{
+  "name": "purchase",
+  "displayName": "Purchases",
+  "description": "PO, GRN, Invoices, Payments, Returns, Debit Notes, Ledgers, Supplier suggestions",
+  "icon": "shopping-cart",
+  "version": "1.0.0",
+  "routes": [
+    { "path": "/purchase/orders",        "component": "PurchaseOrders",   "permissions": ["po.view"] },
+    { "path": "/purchase/grn",           "component": "GoodsReceipts",    "permissions": ["grn.view"] },
+    { "path": "/purchase/invoices",      "component": "PurchaseInvoices", "permissions": ["pi.view"] },
+    { "path": "/purchase/payments",      "component": "SupplierPayments", "permissions": ["payment.view"] },
+    { "path": "/purchase/returns",       "component": "PurchaseReturns",  "permissions": ["return.view"] },
+    { "path": "/purchase/debit-notes",   "component": "DebitNotes",       "permissions": ["debit.view"] },
+    { "path": "/purchase/ledgers",       "component": "Ledgers",          "permissions": ["ledger.view"] },
+    { "path": "/purchase/best-supplier", "component": "BestSupplier",     "permissions": ["best.view"] }
+  ]
 }
 ]

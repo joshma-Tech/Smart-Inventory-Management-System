@@ -35,5 +35,22 @@
     { "path": "/products/register", "component": "ProductRegisterPage",  "permissions": ["product.create"] },
     { "path": "/hsn",               "component": "HsnGstPage",           "permissions": ["hsn.view"] }
   ]
+},
+{
+  "label": "Purchases",
+  "icon": "shopping-cart",
+  "permissions": ["purchase.view"],
+  "children": [
+    { "label": "Purchase Orders",   "route": "/purchase/orders",        "permissions": ["po.view"] },
+    { "label": "Goods Receipts",    "route": "/purchase/grn",           "permissions": ["grn.view"] },
+    { "label": "Purchase Invoices", "route": "/purchase/invoices",      "permissions": ["pi.view"] },
+    { "label": "Supplier Payments", "route": "/purchase/payments",      "permissions": ["payment.view"] },
+    { "label": "Purchase Returns",  "route": "/purchase/returns",       "permissions": ["return.view"] },
+    { "label": "Debit Notes",       "route": "/purchase/debit-notes",   "permissions": ["debit.view"] },
+    { "label": "Ledgers",           "route": "/purchase/ledgers",       "permissions": ["ledger.view"] },
+    { "label": "Best Supplier",     "route": "/purchase/best-supplier", "permissions": ["best.view"] }
+  ]
 }
+
+
 ]

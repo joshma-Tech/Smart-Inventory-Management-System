@@ -17,6 +17,7 @@ import HsnGst from './pages/hsnGst.jsx';
 
 // Supplier page: importing remote directly (no local wrapper)
 const Suppliers = lazy(() => import('supplier_app/SuppliersPage'));
+const PurchaseApp = lazy(() => import('purchase/App'));
 
 export default function App() {
   const [settings, setSettings] = useState(null);
@@ -96,6 +97,19 @@ export default function App() {
           <Route path="/products" element={<ProductCatalogue />} />
           <Route path="/products/register" element={<ProductRegister />} />
           <Route path="/hsn" element={<HsnGst />} />
+
+          {/* Purchase MF (mounts its own subroutes) */}
+<Route
+  path="/purchase/*"
+  element={
+    <Suspense fallback={<div className="p-4">Loading purchases…</div>}>
+      <PurchaseApp />
+    </Suspense>
+  }
+/>
+
+
+
 
           <Route path="*" element={<div className="p-4">Not found</div>} />
         </Route>
