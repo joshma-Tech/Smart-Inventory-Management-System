@@ -1,31 +1,35 @@
-// server.js (purchase-backend)
-require("dotenv").config({ path: "/app/env/.env" }); // keep your env loading
-
-const express = require("express");
-const cors = require("cors");
-const db = require("./models");                // Sequelize models (index.js)
-const purchaseRoutes = require("./routes/purchase");
+// server.js
+require('dotenv').config({ path: '/app/env/.env' });
+const express = require('express');
+const { sequelize } = require('./models');
+const routes = require('./routes'); // picks routes/index.js
 
 const app = express();
-app.use(cors({ origin: true, credentials: true }));
+
+// minimal body parsing; no extra middleware
 app.use(express.json());
 
-// health
-app.get("/health", (_req, res) => res.send("OK"));
-// purchase routes
-app.use("/purchase", purchaseRoutes);
+// health check
+app.get('/health', (_req, res) => res.json({ ok: true }));
 
-const PORT = process.env.PORT || process.env.PURCHASE_PORT || 3330;
+// mount all purchase routes under /purchase
+app.use('/purchase', routes);
 
-async function start() {
+// 404 + error handlers
+app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
+app.use((err, _req, res, _next) => {
+  console.error('Server error:', err);
+  res.status(500).json({ error: 'Internal Server Error' });
+});
+
+const PORT = process.env.PURCHASE_PORT || process.env.PORT || 3330;
+
+(async () => {
   try {
-    await db.sequelize.authenticate();
-    // For dev: auto-create tables if missing. If you use migrations only, remove this.
-    await db.sequelize.sync();
-    app.listen(PORT, () => console.log(`purchase-backend listening on ${PORT}`));
+    await sequelize.authenticate();
+    app.listen(PORT, () => console.log(`✅ purchase-backend listening on ${PORT}`));
   } catch (err) {
-    console.error("Failed to start server:", err);
+    console.error('DB connect failed:', err);
     process.exit(1);
   }
-}
-start();
+})();
