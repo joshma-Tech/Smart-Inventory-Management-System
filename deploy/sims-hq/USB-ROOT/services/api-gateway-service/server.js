@@ -63,6 +63,7 @@ app.use('/product', productBackendRoutes);
 
 //media routes
 app.use('/product', mediaRoutes);   
+app.use('/purchase', purchaseRoutes);
 
 // 404 + error handlers
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
