@@ -64,7 +64,31 @@ module.exports = (sequelize, DataTypes) => {
   });
 
   PurchaseOrder.associate = function(models) {
-    // define associations later (lines/charges/attachments/qc/audit)
+    PurchaseOrder.hasMany(models.PurchaseOrderLine, {
+      foreignKey: 'po_id',
+      as: 'lines',
+      onDelete: 'CASCADE',
+    });
+    PurchaseOrder.hasMany(models.PurchaseOrderCharge, {
+      foreignKey: 'po_id',
+      as: 'charges',
+      onDelete: 'CASCADE',
+    });
+    PurchaseOrder.hasMany(models.PurchaseOrderAttachment, {
+      foreignKey: 'po_id',
+      as: 'attachments',
+      onDelete: 'CASCADE',
+    });
+    PurchaseOrder.hasMany(models.PurchaseOrderQc, {
+      foreignKey: 'po_id',
+      as: 'qc_links',
+      onDelete: 'CASCADE',
+    });
+    PurchaseOrder.hasMany(models.PurchaseOrderAudit, {
+      foreignKey: 'po_id',
+      as: 'audits',
+      onDelete: 'CASCADE',
+    });
   };
 
   return PurchaseOrder;

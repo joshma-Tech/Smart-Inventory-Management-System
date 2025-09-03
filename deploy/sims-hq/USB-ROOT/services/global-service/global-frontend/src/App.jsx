@@ -8,6 +8,7 @@ import Users from './pages/users.jsx';
 import Designations from './pages/designations.jsx';
 import Permissions from './pages/permissions.jsx';
 import PermissionPopup from './system/PermissionPopup.jsx';
+import PurchaseHost from './pages/PurchaseHost.jsx';
 import './index.css';
 
 // Product pages are local wrappers that lazy-load the remote inside themselves
@@ -99,14 +100,7 @@ export default function App() {
           <Route path="/hsn" element={<HsnGst />} />
 
           {/* Purchase MF (mounts its own subroutes) */}
-<Route
-  path="/purchase/*"
-  element={
-    <Suspense fallback={<div className="p-4">Loading purchases…</div>}>
-      <PurchaseApp />
-    </Suspense>
-  }
-/>
+<Route path="/purchase/*" element={<PurchaseHost />} /> 
 
 
 

@@ -1,27 +1,26 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import PurchaseOrders from './pages/PurchaseOrders.jsx';
-import GoodsReceipts from './pages/GoodsReceipts.jsx';
-import PurchaseInvoices from './pages/PurchaseInvoices.jsx';
-import SupplierPayments from './pages/SupplierPayments.jsx';
-import PurchaseReturns from './pages/PurchaseReturns.jsx';
-import DebitNotes from './pages/DebitNotes.jsx';
-import Ledgers from './pages/Ledgers.jsx';
-import BestSupplier from './pages/BestSupplier.jsx';
+// src/App.jsx  (DEV ONLY)
+import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
+import PurchaseOrdersPage from './pages/PurchaseOrders.jsx';
+import './styles/purchase.css';
 
-export default function PurchaseApp() {
+export default function App() {
   return (
-    <BrowserRouter basename="/purchase">
-      <Routes>
-        <Route index element={<Navigate to="orders" replace />} />
-        <Route path="orders" element={<PurchaseOrders />} />
-        <Route path="grn" element={<GoodsReceipts />} />
-        <Route path="invoices" element={<PurchaseInvoices />} />
-        <Route path="payments" element={<SupplierPayments />} />
-        <Route path="returns" element={<PurchaseReturns />} />
-        <Route path="debit-notes" element={<DebitNotes />} />
-        <Route path="ledgers" element={<Ledgers />} />
-        <Route path="best-supplier" element={<BestSupplier />} />
-      </Routes>
+    <BrowserRouter>
+      <div className="p-wrap">
+        <div className="p-card" style={{display:'flex',gap:12,alignItems:'center',justifyContent:'space-between'}}>
+          <div>
+            <h1 className="p-h1">Purchase MF — Dev Preview</h1>
+            <div className="p-sub">Standalone test; the global shell loads the page via Module Federation.</div>
+          </div>
+          <Link className="p-btn p-btn--primary" to="/orders">Open Purchase Orders →</Link>
+        </div>
+
+        <Routes>
+          <Route index element={<Navigate to="/orders" replace />} />
+          <Route path="/orders/*" element={<PurchaseOrdersPage />} />
+          <Route path="*" element={<div className="p-card">Not found</div>} />
+        </Routes>
+      </div>
     </BrowserRouter>
   );
 }

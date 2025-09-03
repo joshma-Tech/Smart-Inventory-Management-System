@@ -3,6 +3,8 @@ const C = require('../controllers/purchase.controller');
 
 router.get('/', C.listPOs);
 router.post('/', C.createPO);
+
+router.get('/orders', C.listPOs);   // add this line
 router.get('/:id', C.getPO);
 router.put('/:id', C.updatePO);
 router.delete('/:id', C.deletePO);

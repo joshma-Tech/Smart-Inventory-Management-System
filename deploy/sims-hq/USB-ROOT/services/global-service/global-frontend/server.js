@@ -13,7 +13,7 @@ app.use(express.static(DIST));
  * (works on localhost AND LAN without hardcoding an IP)
  */
 app.get('/remotes/user_app.js', (req, res) => {
-  const url = `${req.protocol}://${req.hostname}:5174/assets/remoteEntry.js`;
+  const url = `${req.protocol}://${req.hostname}:5173/assets/remoteEntry.js`;
   res.redirect(302, url);
 });
 

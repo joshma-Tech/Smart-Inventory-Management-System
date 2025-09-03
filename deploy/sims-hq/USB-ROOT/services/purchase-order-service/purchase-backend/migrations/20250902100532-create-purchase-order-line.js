@@ -27,7 +27,7 @@ module.exports = {
       updated_at: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.literal('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP') },
     });
 
-    await queryInterface.addIndex('purchase_order_lines', ['po_id']);
+   await queryInterface.addIndex('purchase_order_lines', ['po_id'], { name: 'idx_purchase_order_lines_po_id' });
     // Keep line numbers unique within a PO
     await queryInterface.addConstraint('purchase_order_lines', {
       fields: ['po_id', 'line_no'],
