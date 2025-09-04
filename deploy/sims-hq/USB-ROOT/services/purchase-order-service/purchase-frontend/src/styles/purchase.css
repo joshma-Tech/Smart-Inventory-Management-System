@@ -22,3 +22,19 @@
 .p-table{width:100%;border-collapse:collapse;}
 .p-th{text-align:left;font-weight:600;color:var(--p-muted);border-bottom:1px solid var(--p-border);padding:8px 12px;}
 .p-td{border-bottom:1px solid #f3f4f6;padding:10px 12px;}
+
+/* --- Purchase Orders list --- */
+.p-po-list .po-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.p-po-list .po-filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.p-po-list .po-search{display:flex;align-items:center;gap:8px;border:1px solid #e5e7eb;border-radius:8px;padding:6px 10px;background:#fff}
+.p-po-list .po-search input{border:0;outline:0;background:transparent;min-width:220px}
+.p-po-list .po-select{height:36px;border:1px solid #e5e7eb;border-radius:8px;padding:0 10px;background:#fff}
+.p-po-list .po-table{width:100%;border-collapse:separate;border-spacing:0}
+.p-po-list .po-table thead th{background:#f5f7fb;font-size:14px;font-weight:600;color:#111827;padding:12px 14px;border-bottom:1px solid #e5e7eb;text-align:left}
+.p-po-list .po-table tbody td{padding:12px 14px;border-bottom:1px solid #f1f5f9}
+.p-po-list .po-table tr:hover{background:#fafafa}
+
+.p-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+.p-pill--open{background:#FFF7ED;color:#B45309}
+.p-pill--draft{background:#EEF2FF;color:#3730A3}
+.p-pill--cancelled{background:#F3F4F6;color:#6B7280}
