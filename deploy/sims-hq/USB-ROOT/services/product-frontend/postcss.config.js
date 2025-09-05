@@ -1,1 +1,7 @@
-export default { plugins: { "@tailwindcss/postcss": {} } };
+// postcss.config.js
+export default {
+  plugins: {
+    "@tailwindcss/postcss": {}, // v4 preset
+    autoprefixer: {},           // optional but fine to keep
+  },
+};
