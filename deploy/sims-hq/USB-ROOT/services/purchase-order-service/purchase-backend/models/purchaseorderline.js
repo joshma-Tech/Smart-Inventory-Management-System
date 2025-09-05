@@ -1,44 +1,144 @@
 'use strict';
+const { Model } = require('sequelize');
+
 module.exports = (sequelize, DataTypes) => {
-  const PurchaseOrderLine = sequelize.define('PurchaseOrderLine', {
-    id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
-    po_id: { type: DataTypes.BIGINT, allowNull: false },
-    line_no: { type: DataTypes.INTEGER, allowNull: false },
+  class PurchaseOrderLine extends Model {
+    static associate(models) {
+      // Each line belongs to one Purchase Order
+      PurchaseOrderLine.belongsTo(models.PurchaseOrder, {
+        foreignKey: 'po_id',
+        as: 'po',
+      });
+    }
+  }
 
-    product_id: { type: DataTypes.BIGINT, allowNull: true },
-    product_sku: { type: DataTypes.STRING(64), allowNull: true },
-    product_name: { type: DataTypes.STRING(255), allowNull: false },
+  PurchaseOrderLine.init(
+    {
+      // --- Identity / grouping ---
+      po_id: {
+        type: DataTypes.BIGINT,
+        allowNull: false,
+        comment: 'FK → purchase_orders.id',
+      },
+      line_no: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        comment: '1-based row number within a PO; unique with (po_id, line_no)',
+      },
 
-    hsn: { type: DataTypes.STRING(16), allowNull: true },
-    uom_id: { type: DataTypes.BIGINT, allowNull: true },
+      // --- Product snapshot (stored as it was at PO time) ---
+      product_id: {
+        type: DataTypes.BIGINT,
+        allowNull: true,
+        comment: 'Optional link to products.id',
+      },
+      variant_id: {
+        type: DataTypes.BIGINT,
+        allowNull: true,
+        comment: 'Optional link to product_variants.id',
+      },
+      product_sku: {
+        type: DataTypes.STRING(64),
+        allowNull: true,
+        comment: 'Barcode/SKU shown in UI',
+      },
+      product_name: {
+        type: DataTypes.STRING(255),
+        allowNull: false,
+        comment: 'Snapshot name printed on PO',
+      },
+      brand_id: {
+        type: DataTypes.BIGINT,
+        allowNull: true,
+      },
+      hsn: {
+        type: DataTypes.STRING(16),
+        allowNull: true,
+        comment: 'HSN/SAC code',
+      },
+      tax_pct: {
+        type: DataTypes.DECIMAL(5, 2),
+        allowNull: false,
+        defaultValue: 0,
+        comment: 'GST rate % (e.g., 0, 5, 12, 18, 28)',
+      },
+      color: {
+        type: DataTypes.STRING(60),
+        allowNull: true,
+      },
+      image_url: {
+        type: DataTypes.STRING(500),
+        allowNull: true,
+      },
+      description: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+      },
 
-    qty: { type: DataTypes.DECIMAL(14,3), allowNull: false, defaultValue: 0 },
-    unit_price: { type: DataTypes.DECIMAL(14,4), allowNull: false, defaultValue: 0 },
+      // --- UOM ---
+      sell_uom_id: {
+        type: DataTypes.BIGINT,
+        allowNull: true,
+      },
 
-    discount_type: {
-      type: DataTypes.ENUM('NONE', 'PERCENT', 'AMOUNT'),
-      allowNull: false,
-      defaultValue: 'NONE',
+      // --- Pricing inputs ---
+      qty: {
+        type: DataTypes.DECIMAL(14, 3),
+        allowNull: false,
+        defaultValue: 0,
+        comment: 'Ordered quantity',
+      },
+      unit_price: {
+        type: DataTypes.DECIMAL(14, 4),
+        allowNull: false,
+        defaultValue: 0,
+        comment: 'Item price per UOM before discount',
+      },
+      discount_type: {
+        type: DataTypes.ENUM('NONE', 'PERCENT', 'AMOUNT'),
+        allowNull: false,
+        defaultValue: 'NONE',
+        comment: 'How discount_value is interpreted',
+      },
+      discount_value: {
+        type: DataTypes.DECIMAL(14, 4),
+        allowNull: false,
+        defaultValue: 0,
+        comment: 'If PERCENT → %, if AMOUNT → per-unit amount, else 0',
+      },
+
+      // --- Computed & stored (server maintains) ---
+      line_subtotal: {
+        type: DataTypes.DECIMAL(14, 2),
+        allowNull: false,
+        defaultValue: 0,
+        comment: 'qty × (unit price after per-unit discount)',
+      },
+      line_tax: {
+        type: DataTypes.DECIMAL(14, 2),
+        allowNull: false,
+        defaultValue: 0,
+        comment: 'line_subtotal × tax_pct%',
+      },
+      line_total: {
+        type: DataTypes.DECIMAL(14, 2),
+        allowNull: false,
+        defaultValue: 0,
+        comment: 'line_subtotal + line_tax',
+      },
     },
-    discount_value: { type: DataTypes.DECIMAL(14,4), allowNull: false, defaultValue: 0 },
-
-    tax_pct: { type: DataTypes.DECIMAL(5,2), allowNull: false, defaultValue: 0 },
-  }, {
-    tableName: 'purchase_order_lines',
-    underscored: true,
-    timestamps: true,
-    indexes: [
-      { fields: ['po_id'] },
-      { fields: ['po_id', 'line_no'], unique: true },
-    ],
-  });
-
-  PurchaseOrderLine.associate = (models) => {
-    PurchaseOrderLine.belongsTo(models.PurchaseOrder, {
-      foreignKey: 'po_id',
-      as: 'po',
-    });
-  };
+    {
+      sequelize,
+      modelName: 'PurchaseOrderLine',
+      tableName: 'purchase_order_lines',
+      underscored: true, // created_at/updated_at
+      timestamps: true,
+      indexes: [
+        { fields: ['po_id'] },
+        { unique: true, fields: ['po_id', 'line_no'] },
+      ],
+    }
+  );
 
   return PurchaseOrderLine;
 };

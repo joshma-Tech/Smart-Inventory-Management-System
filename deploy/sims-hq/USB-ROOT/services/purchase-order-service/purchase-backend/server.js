@@ -2,24 +2,24 @@
 require('dotenv').config({ path: '/app/env/.env' });
 const express = require('express');
 const { sequelize } = require('./models');
-const routes = require('./routes'); // picks routes/index.js
+
+// mount THIS router under /purchase (gateway hits /purchase → this service)
+const purchaseOrderRoutes = require('./routes/purchase_order_routes');
 
 const app = express();
-
-// minimal body parsing; no extra middleware
 app.use(express.json());
 
-// health check
+// health
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
-// mount all purchase routes under /purchase
-app.use('/purchase', routes);
+// routes
+app.use('/purchase', purchaseOrderRoutes);
 
-// 404 + error handlers
+// 404 + errors
 app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((err, _req, res, _next) => {
   console.error('Server error:', err);
-  res.status(500).json({ error: 'Internal Server Error' });
+  res.status(err.status || 500).json({ error: err.message || 'Internal Server Error' });
 });
 
 const PORT = process.env.PURCHASE_PORT || process.env.PORT || 3330;

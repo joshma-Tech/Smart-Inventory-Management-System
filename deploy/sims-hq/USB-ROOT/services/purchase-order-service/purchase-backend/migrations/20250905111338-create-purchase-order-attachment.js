@@ -1,17 +1,21 @@
 'use strict';
-
+/** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface, Sequelize) {
     await queryInterface.createTable('purchase_order_attachments', {
-      id: { type: Sequelize.BIGINT, autoIncrement: true, primaryKey: true },
+      id: { type: Sequelize.BIGINT, allowNull: false, autoIncrement: true, primaryKey: true },
 
       po_id: { type: Sequelize.BIGINT, allowNull: false },
 
-      kind: { type: Sequelize.STRING(20), allowNull: false, defaultValue: 'other' },
+      note: { type: Sequelize.TEXT, allowNull: true },
+      terms_and_conditions: { type: Sequelize.TEXT, allowNull: true },
 
-      file_url: { type: Sequelize.TEXT, allowNull: false },
-      caption: { type: Sequelize.STRING(255), allowNull: true },
-      uploaded_by: { type: Sequelize.BIGINT, allowNull: true },
+      transporter_name: { type: Sequelize.STRING(160), allowNull: true },
+      lr_number: { type: Sequelize.STRING(60), allowNull: true },
+      vehicle_number: { type: Sequelize.STRING(32), allowNull: true },
+      eway_bill_no: { type: Sequelize.STRING(64), allowNull: true },
+
+      attachment_url: { type: Sequelize.TEXT, allowNull: true },
 
       created_at: {
         type: Sequelize.DATE,
@@ -29,6 +33,7 @@ module.exports = {
   },
 
   async down(queryInterface) {
+    await queryInterface.removeIndex('purchase_order_attachments', ['po_id', 'created_at']).catch(() => {});
     await queryInterface.dropTable('purchase_order_attachments');
   },
 };

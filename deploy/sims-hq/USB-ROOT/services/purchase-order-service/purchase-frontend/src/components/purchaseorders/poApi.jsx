@@ -18,4 +18,7 @@ export {
   addAttachment,
   deleteAttachment,
   listQcTemplates,
+  listSuppliers, 
+  listProducts,
+  getProduct 
 } from '../../api.js';

@@ -1,10 +1,17 @@
 // src/components/purchaseorders/PoDetail.jsx
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { getPO, updatePO, deletePO, confirmPO, cancelPO } from './poApi';
+import { ArrowLeft } from 'lucide-react';
+
+import {
+  getPO, updatePO, deletePO, confirmPO, cancelPO, listSuppliers,
+} from './poApi';
 import Lines from './Lines';
-import Charges from './Charges';
-import Attachments from './Attachments';
+// Keep these for reuse elsewhere (hidden on this screen to match mock)
+// import Charges from './Charges';
+// import Attachments from './Attachments';
+
+import '../../styles/purchase.css';
 
 export default function PoDetail() {
   const { id } = useParams();
@@ -12,6 +19,8 @@ export default function PoDetail() {
 
   const [po, setPo] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [supplierInfo, setSupplierInfo] = useState(null);
+
   const [form, setForm] = useState({
     supplier_id: '',
     supplier_name: '',
@@ -26,13 +35,13 @@ export default function PoDetail() {
     qc_mode: 'none',
   });
 
-  // Load only when we have a valid id
+  // Load PO
   useEffect(() => {
     if (!id) return;
     (async () => setPo(await getPO(id)))();
   }, [id]);
 
-  // Mirror PO → form when a PO is loaded/reloaded
+  // Sync PO → form
   useEffect(() => {
     if (!po) return;
     setForm({
@@ -50,8 +59,14 @@ export default function PoDetail() {
     });
   }, [po?.id]);
 
+  const reload = async () => setPo(await getPO(id));
+
   const save = async () => {
     if (!po) return;
+    if (!form.supplier_id) { 
+      alert('Please select a supplier using "+ Add Party" before saving.');
+      return;
+    }
     setSaving(true);
     try {
       const body = { ...form };
@@ -69,138 +84,404 @@ export default function PoDetail() {
 
   const draft = po.status === 'draft';
 
-  return (
-    <div className="space-y-4">
-      <div className="p-row">
-        <button className="p-btn p-btn--ghost" onClick={() => navigate('..')}>← Back</button>
-        <div style={{ fontSize: 18, fontWeight: 600, flex: 1 }}>
-          {po.po_number ? `PO ${po.po_number}` : `Draft #${po.id}`}
-          <span className="p-btn p-btn--ghost" style={{ marginLeft: 8, cursor: 'default', textTransform: 'capitalize' }}>
-            {po.status}
-          </span>
-        </div>
+  // Derived amounts for the right summary column
+  const subtotalNum  = Number(po.subtotal ?? 0);
+  const discountNum  = Number(po.discount_total ?? 0);
+  const chargesNum   = Number(po.charges_total ?? 0);
+  const taxableAmt   = Math.max(0, subtotalNum - discountNum + chargesNum);
 
+  return (
+    <div id="po-root" className="p-wrap">
+      {/* Toolbar */}
+      <div className="p-toolbar">
+        <button className="p-btn" onClick={() => navigate('/purchase/orders')}>
+          <ArrowLeft size={18} style={{ marginRight: 6 }} /> Back
+        </button>
+        <div className="p-title">
+          {po.po_number ? `Create Purchase Order — PO ${po.po_number}` : 'Create Purchase Order'}
+        </div>
+        <div className="p-fill" />
+        <button
+          className="p-btn p-btn--primary"
+          onClick={save}
+          disabled={saving || !form.supplier_id}
+          title={!form.supplier_id ? 'Select a supplier to enable save' : undefined}
+        >
+          Save Purchase Order
+        </button>
         {draft ? (
           <>
-            <button className="p-btn p-btn--primary" onClick={save} disabled={saving}>Save Header</button>
             <button
-              className="p-btn p-btn--primary"
-              onClick={async () => { await confirmPO(po.id); setPo(await getPO(id)); }}
+              className="p-btn"
+              disabled={!form.supplier_id}
+              title={!form.supplier_id ? 'Select a supplier first' : undefined}
+              onClick={async () => { await confirmPO(po.id); await reload(); }}
             >
               Confirm
             </button>
             <button
-              className="p-btn p-btn--ghost"
+              className="p-btn"
               onClick={async () => { await deletePO(po.id); navigate('..'); }}
             >
               Delete Draft
             </button>
           </>
         ) : po.status === 'confirmed' ? (
-          <button
-            className="p-btn p-btn--primary"
-            onClick={async () => { await cancelPO(po.id); setPo(await getPO(id)); }}
-          >
+          <button className="p-btn" onClick={async () => { await cancelPO(po.id); await reload(); }}>
             Cancel PO
           </button>
         ) : null}
       </div>
 
-      {/* HEADER FORM */}
-      <div className="p-card" style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-gray-600">Supplier ID</span>
-          <input className="p-input" disabled={!draft}
-            value={form.supplier_id}
-            onChange={(e) => setForm({ ...form, supplier_id: e.target.value })}
-          />
-        </label>
-        <label className="flex flex-col gap-1" style={{ gridColumn: 'span 2 / span 2' }}>
-          <span className="text-sm text-gray-600">Supplier Name (snapshot)</span>
-          <input className="p-input" disabled={!draft}
-            value={form.supplier_name}
-            onChange={(e) => setForm({ ...form, supplier_name: e.target.value })}
-          />
-        </label>
+      {/* Header grid */}
+      <div className="p-grid-head">
+        {/* Left card: Bill/Ship + extra fields */}
+        <div className="p-card">
+          <div className="p-section">Bill From</div>
 
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-gray-600">Required By</span>
-          <input className="p-input" type="date" disabled={!draft}
-            value={form.required_by_date}
-            onChange={(e) => setForm({ ...form, required_by_date: e.target.value })}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-gray-600">Valid Till</span>
-          <input className="p-input" type="date" disabled={!draft}
-            value={form.valid_till}
-            onChange={(e) => setForm({ ...form, valid_till: e.target.value })}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-gray-600">Currency</span>
-          <input className="p-input" disabled={!draft}
-            value={form.currency}
-            onChange={(e) => setForm({ ...form, currency: e.target.value })}
-          />
-        </label>
+          {!form.supplier_id ? (
+            <div
+              className="p-dash bill-dash"
+              style={{ width: 460, minHeight: 120, margin: '8px 0 12px 12px', marginRight: 'auto' }}
+            >
+              <SupplierPicker
+                disabled={!draft}
+                onSelect={(s) => {
+                  const name =
+                    s.company_name
+                    || s.companyName
+                    || s.display_name
+                    || s.contact_name
+                    || s.name
+                    || s.title
+                    || s.supplier_name
+                    || s?.data?.company_name
+                    || s?.data?.name
+                    || s.email
+                    || '';
 
-        <label className="flex flex-col gap-1" style={{ gridColumn: 'span 3 / span 3' }}>
-          <span className="text-sm text-gray-600">Ship To (name & address)</span>
-          <div className="p-row">
-            <input className="p-input" disabled={!draft}
-              placeholder="Ship to name"
-              value={form.ship_to_name}
-              onChange={(e) => setForm({ ...form, ship_to_name: e.target.value })}
-            />
-            <input className="p-input" style={{ flex: 1 }} disabled={!draft}
-              placeholder="Ship to address"
-              value={form.ship_to_address}
-              onChange={(e) => setForm({ ...form, ship_to_address: e.target.value })}
-            />
+                  const phone =
+                    s.phone
+                    || s.mobile
+                    || s.phone_number
+                    || s.contact_phone
+                    || s.contactNumber
+                    || s?.data?.phone
+                    || '';
+
+                  const email =
+                    s.email
+                    || s.gmail
+                    || s.contact_email
+                    || s.contactEmail
+                    || s?.data?.email
+                    || '';
+
+                  const addrParts = [
+                    s.address, s?.data?.address,
+                    s.address_line1, s?.data?.address_line1,
+                    s.address_line2, s?.data?.address_line2,
+                    s.city, s?.data?.city,
+                    s.state, s?.data?.state,
+                    s.pincode || s.postal_code || s?.data?.pincode || s?.data?.postal_code,
+                  ].filter(Boolean);
+                  const address = addrParts.join(', ');
+
+                  // Persist core PO fields + prefill ship-to from supplier
+                  setForm((f) => ({
+                    ...f,
+                    supplier_id: String(s.id ?? s.supplier_id ?? ''),
+                    supplier_name: name,
+                    ship_to_name: name || f.ship_to_name,
+                    ship_to_address: address || f.ship_to_address,
+                  }));
+
+                  // Keep richer contact info locally for display
+                  setSupplierInfo({ name, phone, email, address });
+
+                  // Persist supplier selection immediately
+                  (async () => {
+                    try {
+                      if (po?.id) {
+                        await updatePO(po.id, {
+                          supplier_id: String(s.id ?? s.supplier_id ?? ''),
+                          supplier_name: name,
+                          ship_to_name: name || form.ship_to_name,
+                          ship_to_address: address || form.ship_to_address,
+                        });
+                        await reload();
+                      }
+                    } catch (e) {
+                      console.error('Failed to set supplier on PO', e);
+                    }
+                  })();
+                }}
+              />
+              <div className="p-muted" style={{ marginTop: 8, fontSize: 12 }}>Pick a party to continue.</div>
+            </div>
+          ) : (
+            <div className="p-row" style={{ gap: 12 }}>
+              {/* Bill From (left) — read only details */}
+              <div className="p-mini" style={{ flex: 1 }}>
+                <div style={{ fontWeight: 600, marginBottom: 8 }}>Bill From</div>
+                <div>
+                  <div style={{ fontWeight: 700 }}>{supplierInfo?.name || form.supplier_name}</div>
+                  {(supplierInfo?.phone) && (
+                    <div style={{ fontSize: 12, color: 'var(--p-muted)' }}>Phone: {supplierInfo.phone}</div>
+                  )}
+                  {(supplierInfo?.email) && (
+                    <div style={{ fontSize: 12, color: 'var(--p-muted)' }}>Email: {supplierInfo.email}</div>
+                  )}
+                  {(supplierInfo?.address) && (
+                    <div style={{ fontSize: 12, color: 'var(--p-muted)', marginTop: 6 }}>{supplierInfo.address}</div>
+                  )}
+                </div>
+                {draft && (
+                  <button
+                    className="p-btn"
+                    onClick={() => { setForm(f => ({ ...f, supplier_id: '', supplier_name: '' })); setSupplierInfo(null); }}
+                  >
+                    Change Party
+                  </button>
+                )}
+              </div>
+
+              {/* Ship From (right) — editable */}
+              <div className="p-mini" style={{ flex: 1 }}>
+                <div style={{ fontWeight: 600, marginBottom: 8 }}>Ship From</div>
+                <div style={{ marginBottom: 8 }}>
+                  <div className="p-section" style={{ marginBottom: 4, fontWeight: 600 }}>Name</div>
+                  <input
+                    className="p-input"
+                    disabled={!draft}
+                    value={form.ship_to_name}
+                    onChange={(e)=>setForm({ ...form, ship_to_name: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <div className="p-section" style={{ marginBottom: 4, fontWeight: 600 }}>Address</div>
+                  <textarea
+                    className="p-input"
+                    style={{ height: 70, paddingTop: 8, paddingBottom: 8 }}
+                    disabled={!draft}
+                    value={form.ship_to_address}
+                    onChange={(e)=>setForm({ ...form, ship_to_address: e.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right card: PO meta */}
+        <div className="p-card">
+          <div className="p-section">PO Details</div>
+          <div className="p-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+            <div>
+              <div className="p-section" style={{ marginBottom: 4 }}>PO Number</div>
+              <input className="p-input" value={po.po_number || `Draft #${po.id || ''}`} disabled />
+            </div>
+            <div className="p-row" style={{ gap: 10 }}>
+              <div style={{ flex: 1 }}>
+                <div className="p-section" style={{ marginBottom: 4 }}>PO Date</div>
+                <input className="p-input" type="date" value={form.required_by_date} disabled />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div className="p-section" style={{ marginBottom: 4 }}>Valid Till</div>
+                <input className="p-input" type="date" value={form.valid_till} disabled />
+              </div>
+            </div>
+            <div>
+              <div className="p-section" style={{ marginBottom: 4 }}>Payment Terms</div>
+              <input className="p-input" disabled={!draft}
+                     value={form.payment_terms}
+                     onChange={(e)=>setForm({ ...form, payment_terms: e.target.value })}/>
+            </div>
           </div>
-        </label>
-
-        <label className="flex flex-col gap-1" style={{ gridColumn: 'span 2 / span 2' }}>
-          <span className="text-sm text-gray-600">Vendor Notes</span>
-          <input className="p-input" disabled={!draft}
-            value={form.notes_vendor}
-            onChange={(e) => setForm({ ...form, notes_vendor: e.target.value })}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-gray-600">Internal Notes</span>
-          <input className="p-input" disabled={!draft}
-            value={form.notes_internal}
-            onChange={(e) => setForm({ ...form, notes_internal: e.target.value })}
-          />
-        </label>
+        </div>
       </div>
 
-      {/* SUB-SECTIONS */}
-      <Lines po={po} onChanged={async () => setPo(await getPO(id))} />
-      <Charges po={po} onChanged={async () => setPo(await getPO(id))} />
-      <Attachments po={po} onChanged={async () => setPo(await getPO(id))} />
-
-      {/* TOTALS */}
-      <div className="p-row" style={{ gap: 12, flexWrap: 'wrap' }}>
-        <Stat label="Subtotal"     value={po.subtotal} />
-        <Stat label="Discounts"    value={po.discount_total} />
-        <Stat label="Charges"      value={po.charges_total} />
-        <Stat label="Tax Total"    value={po.tax_total} />
-        <Stat label="Grand Total"  value={po.grand_total} strong />
+      {/* Lines table */}
+      <div className="p-card" style={{ marginTop: 12 }}>
+        <Lines po={po} onChanged={reload} />
       </div>
+
+      {/* Bottom: Notes/Terms (left) vs Right Summary (right) */}
+      <div className="p-grid-bottom" style={{ marginTop: 12 }}>
+        {/* Left column */}
+        <div className="p-card">
+          <button className="p-link" type="button">+ Add Notes</button><br/>
+          <button className="p-link" type="button" style={{ marginTop: 10 }}>
+            + Add Terms and Conditions
+          </button>
+        </div>
+
+        {/* Right column */}
+        <div className="p-card">
+          <div className="p-summary">
+            <div className="p-summary-row">
+              <button type="button" className="p-link">+ Add Additional Charges</button>
+              <div className="p-td-right">{fmt(chargesNum)}</div>
+            </div>
+            <div className="p-summary-row">
+              <span className="p-muted">Taxable Amount</span>
+              <div className="p-td-right">{fmt(taxableAmt)}</div>
+            </div>
+            <div className="p-summary-row">
+              <button type="button" className="p-link">+ Add Discount</button>
+              <div className="p-td-right">
+                {discountNum > 0 ? `- ${fmt(discountNum)}` : fmt(0)}
+              </div>
+            </div>
+
+            <div className="p-divider" />
+
+            {/* Controls row */}
+            <div className="p-row" style={{ justifyContent: 'space-between', marginBottom: 4 }}>
+              <label className="p-row" style={{ gap: 8 }}>
+                <input type="checkbox" />
+                <span className="p-muted">Auto Round Off</span>
+              </label>
+              <div className="p-row">
+                <select className="p-input" style={{ width: 100 }}>
+                  <option>+ Add</option>
+                </select>
+                <select className="p-input" style={{ width: 60 }}>
+                  <option>₹</option>
+                </select>
+                <input className="p-input" style={{ width: 90 }} defaultValue="0" />
+              </div>
+            </div>
+
+            {/* Total */}
+            <div className="p-total">
+              <div className="p-total-label">Total Amount</div>
+              <div className="p-total-value">{fmt(po.grand_total)}</div>
+            </div>
+
+            {/* Signature */}
+            <div className="p-row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+              <div style={{ textAlign: 'right' }}>
+                <div className="p-muted">
+                  Authorized signatory for <span style={{ fontWeight: 600 }}>{po.business_name || 'Business Name'}</span>
+                </div>
+                <div className="p-dash" style={{ width: 260, height: 120, marginTop: 8 }}>
+                  + Add Signature
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Hidden sections kept for reuse elsewhere:
+      <div className="p-card" style={{ marginTop: 12 }}>
+        <Charges po={po} onChanged={reload} />
+      </div>
+      <div className="p-card" style={{ marginTop: 12 }}>
+        <Attachments po={po} onChanged={reload} />
+      </div>
+      */}
     </div>
   );
 }
 
-function Stat({ label, value, strong }) {
+/* ---------- helpers & subcomponents ---------- */
+
+function fmt(n) {
+  const v = Number(n ?? 0);
+  return `₹ ${v.toLocaleString('en-IN', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  })}`;
+}
+
+/** Searchable supplier dropdown → calls onSelect(supplier) */
+function SupplierPicker({ onSelect, disabled }) {
+  const [open, setOpen] = useState(true); // open immediately when Add Party is visible
+  const [q, setQ] = useState('');
+  const [opts, setOpts] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const wrapRef = useRef(null);
+
+  // close on outside click
+  useEffect(() => {
+    const h = (e) => { if (!wrapRef.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, []);
+
+  // fetch on query (debounced)
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(async () => {
+      setBusy(true);
+      try {
+        const res = await listSuppliers({ q, limit: 10 });
+
+        // Normalize to an array regardless of backend shape
+        let rows = [];
+        if (Array.isArray(res)) rows = res;
+        else if (Array.isArray(res?.data)) rows = res.data;
+        else if (Array.isArray(res?.items)) rows = res.items;
+        else if (Array.isArray(res?.data?.data)) rows = res.data.data;
+
+        setOpts(Array.isArray(rows) ? rows : []);
+      } finally { setBusy(false); }
+    }, 220);
+    return () => clearTimeout(t);
+  }, [q, open]);
+
   return (
-    <div className="p-card" style={{ padding: 12 }}>
-      <div className="text-sm text-gray-600">{label}</div>
-      <div className={`text-lg ${strong ? 'font-semibold' : ''}`}>
-        {(value ?? 0).toFixed?.(2) ?? value}
-      </div>
+    <div className="sp-wrap" ref={wrapRef} style={{ width: '100%' }}>
+      {!open ? (
+        <button className="p-btn" disabled={disabled} onClick={() => setOpen(true)}>+ Add Party</button>
+      ) : (
+        <div className="sp-pop">
+          <div className="p-section" style={{ marginBottom: 6 }}>Search party by name or number</div>
+          <input className="p-input" autoFocus placeholder="Start typing…"
+                 value={q} onChange={(e)=>setQ(e.target.value)} />
+          <div className="sp-list" style={{ marginTop: 8 }}>
+            {busy ? (
+              <div className="sp-empty">Loading…</div>
+            ) : opts.length ? (
+              opts.map(s => (
+                <button key={String(s.id ?? s.supplier_id)}
+                        className="sp-item"
+                        onClick={(e)=>{ e.preventDefault(); onSelect(s); setOpen(false); }}>
+                  <div>
+                    <div className="sp-name">
+                      {s.company_name
+                        || s.companyName
+                        || s.display_name
+                        || s.contact_name
+                        || s.name
+                        || s.supplier_name
+                        || s.email
+                        || s?.data?.company_name
+                        || s?.data?.name
+                        || `#${s.id ?? ''}`.trim() || 'Unnamed'}
+                    </div>
+                    {(s.phone || s.phone_number) && (
+                      <div className="sp-sub">{s.phone || s.phone_number}</div>
+                    )}
+                  </div>
+                  <div className="sp-bal">
+                    ₹ {Number(s.balance ?? 0).toLocaleString('en-IN')}
+                  </div>
+                </button>
+              ))
+            ) : (
+              <div className="sp-empty">No suppliers found.</div>
+            )}
+          </div>
+          <div style={{ marginTop: 8, textAlign: 'center' }}>
+            <button className="p-btn p-btn--ghost" type="button"
+              onClick={() => alert('Hook this to your supplier-create flow')}>
+              + Create Party
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

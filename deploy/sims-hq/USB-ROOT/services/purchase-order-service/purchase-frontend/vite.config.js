@@ -27,17 +27,30 @@ export default defineConfig({
     modulePreload: false,
     cssCodeSplit: true,
   },
-  server: {
-    host: true,
-    port: 5179, // must match shell redirect for /remotes/purchase_app.js
-    // Optional: only if you want same-origin API in dev via /api/purchase
-    // If you keep this, point API_BASE to `${proto}//${host}/api/purchase`
-    // proxy: {
-    //   '/api/purchase': {
-    //     target: 'http://localhost:40001',
-    //     changeOrigin: true,
-    //     rewrite: p => p.replace(/^\/api\/purchase/, '/purchase'),
-    //   },
-    // },
+ server: {
+  host: true,
+  port: 5179,
+  proxy: {
+    '/api/purchase': {
+      target: 'http://localhost:40001',
+      changeOrigin: true,
+      rewrite: p => p.replace(/^\/api\/purchase/, '/purchase'),
+    },
+    '/api/purchase/media': {
+      target: 'http://localhost:40001',
+      changeOrigin: true,
+      rewrite: p => p.replace(/^\/api\/purchase\/media/, '/purchase/media'),
+    },
+    '/api/product': {
+      target: 'http://localhost:40001',
+      changeOrigin: true,
+      rewrite: p => p.replace(/^\/api\/product/, '/product'),
+    },
+    '/api/supplier': {
+      target: 'http://localhost:40001',
+      changeOrigin: true,
+      rewrite: p => p.replace(/^\/api\/supplier/, '/supplier'),
+    },
   },
+},
 });

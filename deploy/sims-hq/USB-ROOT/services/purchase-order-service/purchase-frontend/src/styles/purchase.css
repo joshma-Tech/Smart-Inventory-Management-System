@@ -1,40 +1,184 @@
-:root{
+/* ==========================================================================
+   SIMS Purchase UI — SCOPED to #po-root to avoid global CSS collisions
+   ========================================================================== */
+
+/* ---- Scope & tokens ---- */
+#po-root{
+  /* design tokens */
   --p-text:#111827;
-  --p-muted:#6b7280;
-  --p-border:#e5e7eb;
-  --p-bg:#ffffff;
+  --p-muted:#6B7280;
+  --p-border:#E5E7EB;
+  --p-border-strong:#D1D5DB;
+  --p-bg:#FFFFFF;
+  --p-fill:#F5F7FB;
+  --p-primary:#4F46E5;
+  --p-radius:12px;
+  --p-gap:12px;
+  --p-disabled-bg:#F9FAFB;
+  --p-dash:#9CA3AF;
+
+  /* container */
+  max-width:none;
+  width:100%;
+  margin:0;
+  padding:16px 24px;
+  color:var(--p-text);
 }
 
-.p-wrap{max-width:1100px;margin:24px auto;padding:0 16px;}
-.p-h1{font-size:22px;margin:0;}
-.p-sub{color:var(--p-muted);margin-top:4px;}
+/* Local reset (inside our scope only) */
+#po-root, #po-root * , #po-root *::before, #po-root *::after{ box-sizing:border-box; }
+#po-root .w-50{ width:auto !important; }     /* neutralize foreign utility */
+#po-root button, #po-root input, #po-root select, #po-root textarea{
+  font:inherit; color:inherit;
+}
 
-.p-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
-.p-input{min-width:160px;padding:8px 10px;border:1px solid var(--p-border);border-radius:10px;background:#fff;}
+/* ---- Layout grids ---- */
+#po-root .p-grid-head{
+  display:grid;
+  grid-template-columns: 2fr minmax(360px, 1fr);
+  gap:var(--p-gap);
+  margin-bottom:var(--p-gap);
+}
+#po-root .p-grid-bottom{
+  display:grid;
+  /* lock right column for calm totals/signature */
+  grid-template-columns: 1fr minmax(380px, 420px);
+  gap:var(--p-gap);
+}
 
-.p-btn{cursor:pointer;border-radius:10px;padding:8px 12px;border:1px solid var(--p-border);background:#fff;}
-.p-btn--primary{background:var(--p-text);color:#fff;border:none;}
-.p-btn--ghost{background:transparent;color:var(--p-text);}
+/* ---- Toolbar ---- */
+#po-root .p-toolbar{ display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+#po-root .p-title{ font-size:20px; font-weight:700; color:var(--p-text); }
+#po-root .p-fill{ flex:1; }
 
-.p-card{background:var(--p-bg);border:1px solid var(--p-border);border-radius:12px;padding:16px;margin-top:8px;}
-.p-empty{color:var(--p-muted);}
+/* ---- Cards & sections ---- */
+#po-root .p-card{
+  background:var(--p-bg);
+  border:1px solid var(--p-border);
+  border-radius:var(--p-radius);
+  padding:12px;
+}
+#po-root .p-section{ font-weight:600; color:#374151; }
+#po-root .p-card > .p-section{ padding-bottom:8px; border-bottom:1px solid var(--p-border); margin-bottom:12px; }
+#po-root .p-mini{
+  border:1px solid var(--p-border);
+  border-radius:12px;
+  padding:12px;
+  display:flex; justify-content:space-between; align-items:flex-start;
+}
 
-.p-table{width:100%;border-collapse:collapse;}
-.p-th{text-align:left;font-weight:600;color:var(--p-muted);border-bottom:1px solid var(--p-border);padding:8px 12px;}
-.p-td{border-bottom:1px solid #f3f4f6;padding:10px 12px;}
+/* ---- Controls ---- */
+#po-root .p-row{ display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 
-/* --- Purchase Orders list --- */
-.p-po-list .po-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
-.p-po-list .po-filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.p-po-list .po-search{display:flex;align-items:center;gap:8px;border:1px solid #e5e7eb;border-radius:8px;padding:6px 10px;background:#fff}
-.p-po-list .po-search input{border:0;outline:0;background:transparent;min-width:220px}
-.p-po-list .po-select{height:36px;border:1px solid #e5e7eb;border-radius:8px;padding:0 10px;background:#fff}
-.p-po-list .po-table{width:100%;border-collapse:separate;border-spacing:0}
-.p-po-list .po-table thead th{background:#f5f7fb;font-size:14px;font-weight:600;color:#111827;padding:12px 14px;border-bottom:1px solid #e5e7eb;text-align:left}
-.p-po-list .po-table tbody td{padding:12px 14px;border-bottom:1px solid #f1f5f9}
-.p-po-list .po-table tr:hover{background:#fafafa}
+#po-root .p-input{
+  height:38px; width:100%;
+  border:1px solid var(--p-border);
+  border-radius:10px; background:#fff; padding:0 12px;
+}
+#po-root .p-input:focus{
+  outline:0; border-color:#C7D2FE; box-shadow:0 0 0 2px rgba(79,70,229,.25);
+}
+#po-root .p-input:disabled{
+  background:var(--p-disabled-bg); color:var(--p-muted);
+}
 
-.p-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
-.p-pill--open{background:#FFF7ED;color:#B45309}
-.p-pill--draft{background:#EEF2FF;color:#3730A3}
-.p-pill--cancelled{background:#F3F4F6;color:#6B7280}
+#po-root .p-btn{
+  cursor:pointer; border-radius:10px; padding:8px 12px;
+  border:1px solid var(--p-border); background:#fff; color:var(--p-text); font-weight:600;
+  height:40px; display:inline-flex; align-items:center; gap:6px;
+}
+#po-root .p-btn--primary{ background:var(--p-primary); color:#fff; border:none; }
+#po-root .p-btn--ghost{ background:#fff; }
+
+/* ---- Dashed “add” areas ---- */
+#po-root .p-dash{
+  border:2px dashed var(--p-dash);
+  border-radius:12px; min-height:110px;
+  display:flex; align-items:center; justify-content:center;
+  color:var(--p-muted); background:#FBFBFD; padding:12px; text-align:center;
+}
+
+/* Shrink the "Add Party" dashed area (Bill From) to the left side */
+/* SIMS: keep Add Party box on the left only */
+#po-root .bill-dash{
+  width: 440px;        /* tweak size as needed */
+  min-height: 120px;
+  margin: 8px 0 12px 12px;
+  margin-right: auto;  /* left-align inside the card */
+  background: #fff;    /* match mock */
+  border-color: #2563eb; /* blue dashed like mock */
+}
+
+/* ---- Table ---- */
+#po-root .p-table{
+  width:100%;
+  border-collapse:separate; border-spacing:0;
+  border:1px solid var(--p-border); border-radius:12px; overflow:hidden;
+}
+#po-root .p-table thead th{
+  background:var(--p-fill); padding:10px; text-align:left;
+  font-weight:700; color:#374151; border-bottom:1px solid var(--p-border);
+}
+#po-root .p-table tbody td{
+  padding:10px; border-bottom:1px solid #F1F5F9; border-right:1px solid #F1F5F9; vertical-align:middle;
+}
+#po-root .p-table tbody tr:hover{ background:#FAFAFB; }
+#po-root .p-td-right{ text-align:right; font-variant-numeric:tabular-nums; }
+#po-root .p-add-cell{ padding:0; }
+#po-root .p-add-cell > div{
+  border:2px dashed var(--p-dash); border-radius:12px; padding:12px; text-align:center; color:var(--p-muted);
+  cursor:pointer;
+}
+#po-root .p-add-cell > div:hover{ background:#F9FAFB; }
+
+/* ---- Totals chips / summary ---- */
+#po-root .p-stat{
+  background:#fff; border:1px solid var(--p-border); border-radius:12px;
+  padding:10px 12px; min-width:120px;
+}
+#po-root .p-stat .lbl{ font-size:12px; color:var(--p-muted); }
+#po-root .p-stat .val{ font-size:16px; font-weight:600; font-variant-numeric:tabular-nums; }
+
+/* ---- Supplier Picker (popover) ---- */
+#po-root .sp-wrap{ position:relative; width:100%; }
+#po-root .sp-pop{
+  position:absolute; top:100%; left:0; right:0; z-index:30; margin-top:6px;
+  background:#fff; border:1px solid var(--p-border); border-radius:12px;
+  box-shadow:0 8px 28px rgba(0,0,0,.08); padding:10px;
+}
+#po-root .sp-list{ max-height:240px; overflow:auto; border:1px solid #EEF2F7; border-radius:10px; }
+#po-root .sp-item{
+  display:flex; justify-content:space-between; align-items:center; width:100%;
+  background:#fff; border-bottom:1px solid #F3F4F6; padding:10px; text-align:left;
+}
+#po-root .sp-item:last-child{ border-bottom:none; }
+#po-root .sp-item:hover{ background:#F9FAFB; }
+#po-root .sp-name{ font-weight:700; color:var(--p-text); }
+#po-root .sp-sub{ font-size:12px; color:var(--p-muted); }
+#po-root .sp-bal{ font-weight:700; color:var(--p-text); }
+#po-root .sp-empty{ padding:12px; text-align:center; color:var(--p-muted); }
+
+/* ---- Right column specifics ---- */
+#po-root .p-summary{
+  padding:4px 0;                       /* internal rhythm */
+}
+#po-root .p-summary-row{
+  display:flex; justify-content:space-between; align-items:baseline;
+  height:28px; margin:8px 0; font-variant-numeric:tabular-nums;
+}
+#po-root .p-summary .p-divider{
+  height:1px; background:var(--p-border); margin:16px 0;
+}
+#po-root .p-total{
+  border-top:1px solid var(--p-border); padding-top:16px;
+  display:flex; justify-content:space-between; align-items:center;
+}
+#po-root .p-total .p-total-label{ font-weight:600; }
+#po-root .p-total .p-total-value{
+  font-size:18px; font-weight:700; font-variant-numeric:tabular-nums;
+}
+
+/* ---- Helpers ---- */
+#po-root .p-muted{ color:var(--p-muted); }
+#po-root .p-link{ color:#2563EB; text-decoration:none; }
+#po-root .p-link:hover{ text-decoration:underline; }
