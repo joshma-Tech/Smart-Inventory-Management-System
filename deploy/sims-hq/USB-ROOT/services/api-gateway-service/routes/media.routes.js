@@ -21,14 +21,15 @@ const s3 = new S3Client({
 
 const BUCKET = process.env.MINIO_BUCKET;                        // uploads (e.g. product-images)
 const ASSET_BUCKET = process.env.MINIO_ASSET_BUCKET || BUCKET;  // public assets (e.g. product-assets)
+const PO_BUCKET = process.env.MINIO_PO_BUCKET || 'po-attachments';
 
-const ALLOWED = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const ALLOWED = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: 20 * 1024 * 1024 },
   fileFilter: (_req, file, cb) =>
-    ALLOWED.has(file.mimetype) ? cb(null, true) : cb(new Error('Only JPG/PNG/WEBP allowed')),
+    ALLOWED.has(file.mimetype) ? cb(null, true) : cb(new Error('Only JPG/PNG/WEBP/PDF allowed')),
 });
 
 function makeKey(originalname, buffer) {
@@ -40,6 +41,13 @@ function makeKey(originalname, buffer) {
   const day = String(d.getDate()).padStart(2, '0');
   return `products/${y}/${m}/${day}/${hash}.${ext}`;
 }
+function makePoKey(poNumber, originalname, buffer) {
+  const ext  = (originalname?.split('.').pop() || 'bin').toLowerCase();
+  const hash = crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 16);
+  const safe = String(poNumber || 'UNASSIGNED').replace(/[^A-Za-z0-9_\-]/g, '');
+  return `purchase-orders/${safe}/${hash}.${ext}`;
+}
+
 
 /* ========== PUBLIC ASSET READ (no auth) ==========
    GET /product/media/public/assets/<key>
@@ -85,7 +93,7 @@ router.post(
       res.status(201).json({ ok: true, key: Key, url: `/product/media/${encodeURIComponent(Key)}` });
     } catch (err) {
       console.error('media.upload error:', err);
-      const msg = /Only JPG\/PNG\/WEBP allowed/.test(err?.message) ? err.message : 'Upload failed';
+      const msg = err?.message || 'Upload failed';
       res.status(400).json({ ok: false, message: msg });
     }
   }
@@ -110,6 +118,59 @@ router.get(
       obj.Body.pipe(res);
     } catch (err) {
       console.error('media.get error:', err);
+      res.status(404).json({ ok: false, message: 'Not found' });
+    }
+  }
+);
+
+// POST /purchase/media/upload?poNumber=PO-123
+router.post(
+  '/media/upload-po',
+  authenticate,
+  checkPermission('purchase_orders.edit'),
+  upload.single('file'),
+  async (req, res) => {
+    try {
+      if (!req.file) return res.status(400).json({ ok: false, message: 'file is required' });
+      const poNumber = (req.query.poNumber || req.body?.poNumber || '').trim();
+      if (!poNumber) return res.status(400).json({ ok: false, message: 'poNumber is required' });
+
+      const { buffer, mimetype, originalname } = req.file;
+      const Key = makePoKey(poNumber, originalname, buffer);
+
+      await s3.send(new PutObjectCommand({
+        Bucket: PO_BUCKET,
+        Key,
+        Body: buffer,
+        ContentType: mimetype || 'application/octet-stream',
+        CacheControl: 'private, max-age=0, must-revalidate',
+      }));
+
+      res.status(201).json({ ok: true, key: Key, url: `/purchase/media-po/${encodeURIComponent(Key)}` });
+    } catch (err) {
+      console.error('po.media.upload error:', err);
+      res.status(400).json({ ok: false, message: 'Upload failed' });
+    }
+  }
+);
+
+// GET /purchase/media-po/<key>
+router.get(
+  /^\/media-po\/(.+)$/,
+  authenticate,
+  checkPermission('purchase_orders.view'),
+  async (req, res) => {
+    try {
+      const Key = decodeURIComponent(req.params[0] || '');
+      const obj = await s3.send(new GetObjectCommand({ Bucket: PO_BUCKET, Key }));
+      if (obj.ContentType) res.setHeader('Content-Type', obj.ContentType);
+      res.setHeader('Cache-Control', obj.CacheControl || 'private, max-age=0, must-revalidate');
+      if (obj.ContentLength) res.setHeader('Content-Length', String(obj.ContentLength));
+      if (obj.ETag) res.setHeader('ETag', obj.ETag.replace(/"/g, ''));
+      if (obj.LastModified) res.setHeader('Last-Modified', obj.LastModified.toUTCString());
+      obj.Body.pipe(res);
+    } catch (err) {
+      console.error('po.media.get error:', err);
       res.status(404).json({ ok: false, message: 'Not found' });
     }
   }

@@ -36,25 +36,20 @@
     { "path": "/hsn",               "component": "HsnGstPage",           "permissions": ["hsn.view"] }
   ]
 },
- {
-    "name": "purchase",
-    "displayName": "Purchases",
-    "description": "PO, GRN, Invoices, Payments, Returns, Ledgers, Best Supplier",
-    "icon": "shopping-cart",
-    "version": "1.0.0",
-    "remote": "purchase",
-    "entry": "/remotes/purchase_app.js",
-    "routes": [
-      { "path": "/purchase/orders",        "component": "PurchaseOrders",   "permissions": ["po.view"] },
-      { "path": "/purchase/grn",           "component": "GoodsReceipts",    "permissions": ["grn.view"] },
-      { "path": "/purchase/invoices",      "component": "PurchaseInvoices", "permissions": ["pi.view"] },
-      { "path": "/purchase/payments",      "component": "SupplierPayments", "permissions": ["payment.view"] },
-      { "path": "/purchase/returns",       "component": "PurchaseReturns",  "permissions": ["return.view"] },
-      { "path": "/purchase/debit-notes",   "component": "DebitNotes",       "permissions": ["debit.view"] },
-      { "path": "/purchase/ledgers",       "component": "Ledgers",          "permissions": ["ledger.view"] },
-      { "path": "/purchase/best-supplier", "component": "BestSupplier",     "permissions": ["best.view"] }
-    ]
-  }
+{
+  "name": "purchase",
+  "displayName": "Purchases",
+  "icon": "shopping-cart",
+  "version": "1.0.0",
+  "remote": "purchase",
+  "routes": [
+    {
+      "path": "/purchase/orders",
+      "component": "PurchaseOrdersPage",
+      "permissions": ["purchase_orders.view"]
+    }
+  ]
+}
 
 
 ]

@@ -60,11 +60,11 @@ app.use('/usermanagement', userBackendRoutes);
 app.use('/global', globalBackendRoutes);
 app.use('/supplier', supplierBackendRoutes);
 app.use('/product', productBackendRoutes);
+app.use('/purchase', purchaseRoutes);
 
 //media routes
 app.use('/product', mediaRoutes);   
-app.use('/purchase', purchaseRoutes);
-
+app.use('/purchase', mediaRoutes); 
 // 404 + error handlers
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
 app.use((err, req, res, next) => {

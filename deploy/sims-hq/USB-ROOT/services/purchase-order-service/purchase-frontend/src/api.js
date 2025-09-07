@@ -2,12 +2,15 @@
 const proto = window.location.protocol;
 const host  = window.location.hostname;
 
-// If you prefer same-origin via nginx, use: `${proto}//${host}/api`
-const API_ROOT            = `${proto}//${host}:40001`;
-const PURCHASE_BASE       = `${API_ROOT}/purchase`;
-const PURCHASE_MEDIA_BASE = `${API_ROOT}/purchase/media`;
-const PRODUCT_BASE        = `${API_ROOT}/product`;
-const SUPPLIER_BASE       = `${API_ROOT}/supplier`;
+// If you later proxy via nginx (/api/*), swap API_ROOT to `${proto}//${host}/api`
+export const API_ROOT            = `${proto}//${host}:40001`;
+
+/* ---- Bases ---- */
+export const PURCHASE_BASE       = `${API_ROOT}/purchase-orders`; // <-- controller mount
+export const PURCHASE_MEDIA_BASE = `${API_ROOT}/purchase/media`;  // upload endpoint (gateway)
+export const PURCHASE_MEDIA_PO   = `${API_ROOT}/purchase/media-po`; // GET streams
+export const PRODUCT_BASE        = `${API_ROOT}/product`;
+export const SUPPLIER_BASE       = `${API_ROOT}/supplier`;
 
 function toQS(params = {}) {
   const pruned = Object.fromEntries(
@@ -17,7 +20,10 @@ function toQS(params = {}) {
   return qs ? `?${qs}` : '';
 }
 
-async function req(path, { base = PURCHASE_BASE, method = 'GET', body, headers, params, signal } = {}) {
+async function req(
+  path,
+  { base = PURCHASE_BASE, method = 'GET', body, headers, params, signal } = {}
+) {
   const url = `${base}${path}${toQS(params)}`;
   const isForm = body instanceof FormData;
 
@@ -37,15 +43,11 @@ async function req(path, { base = PURCHASE_BASE, method = 'GET', body, headers, 
     const msg = (payload && (payload.error || payload.message)) || 'Access denied';
     const missing = payload?.missing || null;
     try { window.dispatchEvent(new CustomEvent('app:forbidden', { detail: { message: msg, missing } })); } catch {}
-    const err = new Error(msg);
-    err.code = 'FORBIDDEN';
-    err.missing = missing;
-    throw err;
+    const err = new Error(msg); err.code = 'FORBIDDEN'; err.missing = missing; throw err;
   }
 
   if (!res.ok) {
-    let text = '';
-    try { text = await res.text(); } catch {}
+    let text = ''; try { text = await res.text(); } catch {}
     throw new Error(text || `Request failed: ${res.status}`);
   }
 
@@ -53,67 +55,66 @@ async function req(path, { base = PURCHASE_BASE, method = 'GET', body, headers, 
   return ct.includes('application/json') ? res.json() : null;
 }
 
-/* ========= PURCHASE (existing) ========= */
-export const listPOs      = (params = {}) => req(`/po`, { params });
-export const getPO        = (id)          => req(`/po/${id}`);
-export const createPO     = (body)        => req(`/po`, { method: 'POST', body });
-export const updatePO     = (id, body)    => req(`/po/${id}`, { method: 'PUT',  body });
-export const deletePO     = (id)          => req(`/po/${id}`, { method: 'DELETE' });
+/* ========= PURCHASE ========= */
+// Header/list
+export const listPOs       = (params = {})        => req(`/`, { params });
+export const getPO         = (id)                 => req(`/${id}`);
+export const createPO      = (body)               => req(`/`, { method: 'POST', body });
+export const updatePO      = (id, body)           => req(`/${id}`, { method: 'PUT', body });
+export const deletePO      = (id)                 => req(`/${id}`, { method: 'DELETE' });
+export const confirmPO     = (id)                 => req(`/${id}/confirm`,  { method: 'POST', body: {} });
+export const cancelPO      = (id)                 => req(`/${id}/cancel`,   { method: 'POST', body: {} });
+export const recomputePO   = (id)                 => req(`/${id}/recompute`,{ method: 'POST', body: {} });
+export const exportPOList  = ()                   => req(`/export`);
+export const exportPO      = (id)                 => req(`/${id}/export`);
 
-export const confirmPO    = (id)          => req(`/po/${id}/confirm`, { method: 'POST', body: {} });
-export const cancelPO     = (id)          => req(`/po/${id}/cancel`,  { method: 'POST', body: {} });
+// Lines
+export const addLine       = (id, body)           => req(`/${id}/lines`, { method: 'POST', body });
+export const updateLine    = (id, lineId, body)   => req(`/${id}/lines/${lineId}`, { method: 'PUT', body });
+export const deleteLine    = (id, lineId)         => req(`/${id}/lines/${lineId}`, { method: 'DELETE' });
 
-export const addLine      = (id, body)           => req(`/po/${id}/lines`, { method: 'POST', body });
-export const updateLine   = (id, lineId, body)   => req(`/po/${id}/lines/${lineId}`, { method: 'PUT', body });
-export const deleteLine   = (id, lineId)         => req(`/po/${id}/lines/${lineId}`, { method: 'DELETE' });
+// Charges
+export const addCharge     = (id, body)           => req(`/${id}/charges`, { method: 'POST', body });
+export const updateCharge  = (id, chargeId, body) => req(`/${id}/charges/${chargeId}`, { method: 'PUT', body });
+export const deleteCharge  = (id, chargeId)       => req(`/${id}/charges/${chargeId}`, { method: 'DELETE' });
 
-export const addCharge    = (id, body)           => req(`/po/${id}/charges`, { method: 'POST', body });
-export const updateCharge = (id, chargeId, body) => req(`/po/${id}/charges/${chargeId}`, { method: 'PUT', body });
-export const deleteCharge = (id, chargeId)       => req(`/po/${id}/charges/${chargeId}`, { method: 'DELETE' });
+// Attachments (DB rows)
+export const addAttachment    = (id, formData)    => req(`/${id}/attachments`, { method: 'POST', body: formData });
+export const updateAttachment = (id, attId, fd)   => req(`/${id}/attachments/${attId}`, { method: 'PUT', body: fd });
+export const deleteAttachment = (id, attId)       => req(`/${id}/attachments/${attId}`, { method: 'DELETE' });
 
-export const addAttachment    = (id, formData /* FormData: {file} */) =>
-  req(`/po/${id}/attachments`, { method: 'POST', body: formData });
-
-export const deleteAttachment = (id, attId)      => req(`/po/${id}/attachments/${attId}`, { method: 'DELETE' });
-
-export const listQcTemplates  = (params = {}) => req(`/qc/templates`, { params });
-
-/* ========= SUPPLIER (for supplier pickers) ========= */
-// Use whatever your Supplier service exposes. Typical:
-export const listSuppliers   = (params = {}) =>
-  req(`/list`, { base: SUPPLIER_BASE, params });        // supports ?q, ?limit, ?page
-
-export const getSupplier     = (id) =>
-  req(`/view/${id}`, { base: SUPPLIER_BASE });
-
-/* ========= PRODUCT (for product pickers / linking) ========= */
-export const listProducts    = (params = {}) =>
-  req(`/products`, { base: PRODUCT_BASE, params });     // supports ?q, ?sku, ?limit
-
-export const getProduct      = (id) =>
-  req(`/products/${id}`, { base: PRODUCT_BASE });
-
-/* Optional: Product↔Supplier link mgmt if you show vendor options per SKU */
-export const getProductSuppliers = (productId) =>
-  req(`/products/${productId}/suppliers`, { base: PRODUCT_BASE });
-
-export const linkProductSupplier = (productId, payload) =>
-  req(`/products/${productId}/suppliers`, { base: PRODUCT_BASE, method: 'POST', body: payload });
-
-export const setPrimarySupplier = (productId, supplierId) =>
-  req(`/products/${productId}/suppliers/${supplierId}/primary`, { base: PRODUCT_BASE, method: 'POST' });
-
-export const unlinkProductSupplier = (productId, supplierId) =>
-  req(`/products/${productId}/suppliers/${supplierId}`, { base: PRODUCT_BASE, method: 'DELETE' });
-
-/* ========= PURCHASE MEDIA (for PO attachments if your service streams files) ========= */
-export async function uploadPoFile(file) {
+/* ========= PO MEDIA (MinIO via gateway) =========
+   POST /purchase/media/upload-po?poNumber=PO-123   -> { ok, key, url }
+   GET  /purchase/media-po/<key>                    -> file stream
+*/
+export async function uploadPoFile(poNumber, file) {
+  if (!poNumber) throw new Error('poNumber is required');
   const fd = new FormData();
   fd.append('file', file);
-  // generic uploader under purchase/media
-  return req(`/upload`, { base: PURCHASE_MEDIA_BASE, method: 'POST', body: fd });
+  return req(`/upload-po`, {
+    base: PURCHASE_MEDIA_BASE, method: 'POST', body: fd, params: { poNumber }
+  });
 }
+export const poMediaURL = (key) => `${PURCHASE_MEDIA_PO}/${encodeURIComponent(key)}`;
 
-export function poMediaURL(key) {
-  return `${PURCHASE_MEDIA_BASE}/${encodeURIComponent(key)}`;
+/* ========= SUPPLIER ========= */
+// service mounted as /api/supplier → router has '/', '/:id'
+export const listSuppliers = (params = {})       => req(`/`, { base: SUPPLIER_BASE, params });
+export const getSupplier   = (id)                => req(`/${id}`, { base: SUPPLIER_BASE });
+
+/* ========= PRODUCT ========= */
+export const listProducts  = (params = {})       => req(`/products`, { base: PRODUCT_BASE, params });
+export const getProduct    = (id)                => req(`/products/${id}`, { base: PRODUCT_BASE });
+
+/* ========= Connectivity check ========= */
+export async function checkConnections() {
+  const status = { purchase: false, product: false, supplier: false, poMediaPath: false };
+  try { await listPOs({ page: 1, size: 1 }); status.purchase = true; } catch {}
+  try { await listProducts({ limit: 1 });     status.product  = true; } catch {}
+  try { await listSuppliers({ limit: 1 });    status.supplier = true; } catch {}
+  try {
+    const r = await fetch(`${PURCHASE_MEDIA_PO}/__health__`, { credentials: 'include' });
+    status.poMediaPath = r.ok || r.status === 404;
+  } catch {}
+  return status;
 }

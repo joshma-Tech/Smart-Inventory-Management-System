@@ -75,6 +75,7 @@ services:
       - MINIO_SECRET_KEY=simssecret
       - MINIO_BUCKET=product-images
       - MINIO_ASSET_BUCKET=product-assets
+      - MINIO_PO_BUCKET=po-attachments
       - MINIO_USE_SSL=false
       - MINIO_REGION=us-east-1
     volumes:
@@ -290,6 +291,7 @@ services:
       APP_PASS: "simssecret"
       BUCKET: "product-images"
       BUCKET2: "product-assets"
+      BUCKET3: "po-attachments"
     entrypoint:
       - /bin/sh
       - -c
@@ -311,11 +313,13 @@ services:
         echo "🪣 ensuring bucket…"
         mc mb --ignore-existing local/"$$BUCKET" || true
         mc mb --ignore-existing local/"$$BUCKET2" || true
+        mc mb --ignore-existing local/"$$BUCKET3" || true
 
         echo "🧩 enabling versioning…"
         mc version enable local/"$$BUCKET" || true
         mc version enable local/"$$BUCKET2" || true
-
+        mc version enable local/"$$BUCKET3" || true
+        
         echo "✅ init done."
     networks:
       - sims-network
