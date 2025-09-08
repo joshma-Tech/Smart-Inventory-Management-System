@@ -1,18 +1,47 @@
 // pages/productCatalogue.jsx
 import { useEffect, useState } from 'react';
 import PageHeader from '../components/PageHeader';
-import { listProducts } from '../api';
+import { listProducts, getProduct, mediaURL } from '../api';
 
-// Turned ON to fetch thumbnails/UOMs/labels using existing endpoints.
 const ENABLE_HYDRATION = true;
-
 const PLACEHOLDER = 'https://via.placeholder.com/240x240.png?text=No+Image';
 
-// Simple JSON fetch helper (add auth header here if needed)
-async function fetchJson(url, opts = {}) {
-  const r = await fetch(url, { headers: { Accept: 'application/json' }, ...opts });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
+// Does a variant object appear to have an image?
+function hasAnyImage(v) {
+  return Boolean(
+    v?.image_key || v?.imageKey ||
+    v?.image_url || v?.imageUrl || v?.image
+  );
+}
+
+// Turn whatever the variant carries into a fetchable URL on the gateway.
+// - If we have a raw key -> use mediaURL(key)
+// - If we have a stored path like `/product/media/<encodedKey>` -> decode the tail and use mediaURL(key)
+// - If we have a plain absolute URL -> return as-is
+function variantThumbURL(v) {
+  if (!v) return null;
+
+  // 1) explicit key
+  const key = v.image_key || v.imageKey;
+  if (key) return mediaURL(key);
+
+  // 2) url-ish fields
+  const url = v.image_url || v.imageUrl || v.image;
+  if (!url) return null;
+
+  // absolute URL already
+  if (/^https?:\/\//i.test(url)) return url;
+
+  // stored as /product/media/<encodedKey>
+  if (url.startsWith('/product/media/')) {
+    const encoded = url.replace(/^\/product\/media\//, '');
+    let decoded;
+    try { decoded = decodeURIComponent(encoded); } catch { decoded = encoded; }
+    return mediaURL(decoded);
+  }
+
+  // treat as a raw key (e.g., "products/2025/09/05/img.png")
+  return mediaURL(url);
 }
 
 export default function ProductCataloguePage() {
@@ -21,7 +50,7 @@ export default function ProductCataloguePage() {
   const [err, setErr] = useState('');
   const [loading, setLoading] = useState(true);
 
-  // Base list
+  // 1) Base list (goes through API gateway via listProducts)
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -41,60 +70,53 @@ export default function ProductCataloguePage() {
     return () => { alive = false; };
   }, [q]);
 
-  // Optional hydration for thumbnails + small meta
+  // 2) Hydrate each product with thumbnail & a few UOMs (CALL THE GATEWAY)
   useEffect(() => {
     if (!ENABLE_HYDRATION) return;
     if (!rows.length) return;
-    // Avoid infinite loop: skip if already hydrated (thumbnail prop exists)
+    // prevent loops: skip once each row has 'thumbnail' key
     if (rows.every(p => Object.prototype.hasOwnProperty.call(p, 'thumbnail'))) return;
 
     let alive = true;
 
-    async function hydrate() {
+    (async () => {
       try {
-        // Preload meta names for nice labels
-        const [brands, cats, deps] = await Promise.all([
-          fetchJson('/meta/brands').catch(() => ({ data: [] })),
-          fetchJson('/meta/categories').catch(() => ({ data: [] })),
-          fetchJson('/meta/departments').catch(() => ({ data: [] })),
-        ]);
-        const bMap = new Map((brands.data || []).map(x => [x.id, x.name]));
-        const cMap = new Map((cats.data || []).map(x => [x.id, x.name]));
-        const dMap = new Map((deps.data || []).map(x => [x.id, x.name]));
+        const detailed = await Promise.all(
+          rows.map(async (p) => {
+            try {
+              // IMPORTANT: this hits the gateway (via ../api)
+              const res = await getProduct(p.id);
+              const data = res?.data || res || {};
 
-        const detailed = await Promise.all(rows.map(async (p) => {
-          const det = await fetchJson(`/products/${p.id}`).catch(() => null);
-          const data = det?.data || {};
-          const variants = Array.isArray(data.variants) ? data.variants : [];
-          const active = variants.filter(v => v.is_active !== false);
+              const variants = Array.isArray(data.variants) ? data.variants : [];
+              const actives = variants.filter(v => v.is_active !== false);
 
-          // Choose first active variant image, else any variant image, else null
-          const thumb =
-            active.find(v => v.image_url)?.image_url ??
-            variants.find(v => v.image_url)?.image_url ??
-            null;
+              // Prefer an active variant with an image → any variant with an image → first active → first any
+              const chosen =
+                actives.find(hasAnyImage) ??
+                variants.find(hasAnyImage) ??
+                actives[0] ??
+                variants[0];
 
-          // A few UOM pills (deduped)
-          const uoms = Array.from(new Set((data.uoms || []).map(u => u.sell_uom))).slice(0, 3);
+              const thumb = variantThumbURL(chosen) || null;
 
-          return {
-            ...p,
-            thumbnail: thumb,
-            uoms,
-            variant_count_active: active.length,
-            brand: bMap.get(p.brand_id),
-            category: cMap.get(p.category_id),
-            department: dMap.get(p.department_id),
-          };
-        }));
+              // UOM chips (dedupe)
+              const uoms = Array.from(
+                new Set((Array.isArray(data.uoms) ? data.uoms : []).map(u => u.sell_uom || u.uom))
+              ).slice(0, 3);
 
+              return { ...p, thumbnail: thumb, uoms, variant_count_active: actives.length };
+            } catch {
+              return { ...p, thumbnail: null };
+            }
+          })
+        );
         if (alive) setRows(detailed);
       } catch {
-        // ignore; base list still renders
+        /* ignore; base list still renders */
       }
-    }
+    })();
 
-    hydrate();
     return () => { alive = false; };
   }, [rows]);
 
@@ -114,7 +136,6 @@ export default function ProductCataloguePage() {
 
       {err && <div className="text-red-600 mb-3">{err}</div>}
 
-      {/* Loading skeletons */}
       {loading && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -144,6 +165,7 @@ export default function ProductCataloguePage() {
                   alt={p.name || 'Product image'}
                   className="h-full w-full object-cover"
                   loading="lazy"
+                  onError={(e) => { e.currentTarget.src = PLACEHOLDER; }}
                 />
               </div>
 
@@ -177,12 +199,6 @@ export default function ProductCataloguePage() {
                     )
                     : <span className="px-2 py-0.5 rounded-full bg-gray-100 border">HSN/GST</span>}
                 </div>
-
-                {(p.brand || p.category || p.department) && (
-                  <div className="mt-3 text-[11px] text-gray-500 truncate">
-                    {[p.brand, p.category, p.department].filter(Boolean).join(' · ')}
-                  </div>
-                )}
               </div>
             </div>
           ))}
