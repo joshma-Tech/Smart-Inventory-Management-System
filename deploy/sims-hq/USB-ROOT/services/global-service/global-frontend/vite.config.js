@@ -14,8 +14,12 @@ export default defineConfig({
         purchase: '/remotes/purchase_app.js',
       },
       shared: {
-        react: { singleton: true, requiredVersion: false },
-        'react-dom': { singleton: true, requiredVersion: false },
+              // 👇 Pin versions so subpath sharing doesn't try to resolve a package.json
+        react: { singleton: true, requiredVersion: false, version: '19.1.1' },
+        'react-dom': { singleton: true, requiredVersion: false, version: '19.1.1' },
+        'react/jsx-runtime': { singleton: true, requiredVersion: false, version: '19.1.1' },
+        'react-router-dom': { singleton: true, requiredVersion: false }, // 👈 add
+        'react-router': { singleton: true, requiredVersion: false },     // 👈 add
       },
     }),
   ],

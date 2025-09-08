@@ -2,15 +2,20 @@
 const proto = window.location.protocol;
 const host  = window.location.hostname;
 
-// If you later proxy via nginx (/api/*), swap API_ROOT to `${proto}//${host}/api`
+// Use same-origin proxy via nginx: /api → API Gateway
 export const API_ROOT            = `${proto}//${host}:40001`;
 
 /* ---- Bases ---- */
-export const PURCHASE_BASE       = `${API_ROOT}/purchase-orders`; // <-- controller mount
+// Gateway mounts purchase routes under /purchase/*
+export const PURCHASE_BASE       = `${API_ROOT}/purchase/purchase-orders`;
 export const PURCHASE_MEDIA_BASE = `${API_ROOT}/purchase/media`;  // upload endpoint (gateway)
 export const PURCHASE_MEDIA_PO   = `${API_ROOT}/purchase/media-po`; // GET streams
 export const PRODUCT_BASE        = `${API_ROOT}/product`;
 export const SUPPLIER_BASE       = `${API_ROOT}/supplier`;
+
+// Quick connectivity check to the gateway's purchase route
+export const pingPurchase = () =>
+  fetch(`${API_ROOT}/purchase/ping`, { credentials: 'include' });
 
 function toQS(params = {}) {
   const pruned = Object.fromEntries(
@@ -57,7 +62,16 @@ async function req(
 
 /* ========= PURCHASE ========= */
 // Header/list
-export const listPOs       = (params = {})        => req(`/`, { params });
+export const listPOs = (params = {}, opt) => {
+  // Accept either listPOs(params, { signal }) OR listPOs(params, signal)
+  const isAbortSignal =
+    opt &&
+    typeof opt === 'object' &&
+    ('aborted' in opt) &&
+    typeof opt.addEventListener === 'function';
+  const options = isAbortSignal ? { signal: opt } : (opt || {});
+  return req(`/`, { params, ...options });
+};
 export const getPO         = (id)                 => req(`/${id}`);
 export const createPO      = (body)               => req(`/`, { method: 'POST', body });
 export const updatePO      = (id, body)           => req(`/${id}`, { method: 'PUT', body });
@@ -99,8 +113,11 @@ export const poMediaURL = (key) => `${PURCHASE_MEDIA_PO}/${encodeURIComponent(ke
 
 /* ========= SUPPLIER ========= */
 // service mounted as /api/supplier → router has '/', '/:id'
-export const listSuppliers = (params = {})       => req(`/`, { base: SUPPLIER_BASE, params });
-export const getSupplier   = (id)                => req(`/${id}`, { base: SUPPLIER_BASE });
+// list
+export const listSuppliers = (params = {}) => req('/list', { base: SUPPLIER_BASE, params });
+
+// get one
+export const getSupplier = (id) => req(`/view/${id}`, { base: SUPPLIER_BASE });
 
 /* ========= PRODUCT ========= */
 export const listProducts  = (params = {})       => req(`/products`, { base: PRODUCT_BASE, params });

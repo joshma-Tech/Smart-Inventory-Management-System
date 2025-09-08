@@ -13,8 +13,13 @@ export default defineConfig({
         './PurchaseOrdersPage': './src/remote/purchaseOrders.remote.jsx',
       },
       shared: {
-        react: { singleton: true, requiredVersion: false },
-        'react-dom': { singleton: true, requiredVersion: false },
+       // 👇 Must match the host exactly
+        react: { singleton: true, requiredVersion: false, version: '19.1.1' },
+        'react-dom': { singleton: true, requiredVersion: false, version: '19.1.1' },
+        'react/jsx-runtime': { singleton: true, requiredVersion: false, version: '19.1.1' },
+         'react-router-dom': { singleton: true, requiredVersion: false }, // 👈 add
+         'react-router': { singleton: true, requiredVersion: false },     // 👈 add
+
       },
     }),
   ],

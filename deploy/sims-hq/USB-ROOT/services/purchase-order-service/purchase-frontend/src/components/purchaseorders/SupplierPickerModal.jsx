@@ -1,7 +1,9 @@
 // src/components/purchaseorders/SupplierPickerModal.jsx
 import React, { useEffect, useRef, useState } from 'react';
 import { X, Search, Building2, Phone, Mail } from 'lucide-react';
-import { listSuppliers } from '../../api';
+import { listSuppliers, API_ROOT } from '../../api';
+import { createPortal } from 'react-dom';
+
 
 export default function SupplierPickerModal({ open, onClose, onPick, onSelect, title = 'Select Supplier' }) {
   const [q, setQ] = useState('');
@@ -16,6 +18,7 @@ export default function SupplierPickerModal({ open, onClose, onPick, onSelect, t
 
   useEffect(() => {
     if (!open) return;
+    console.debug('[SupplierPicker] modal opened');
     setTimeout(() => inputRef.current?.focus(), 50);
   }, [open]);
 
@@ -29,14 +32,29 @@ export default function SupplierPickerModal({ open, onClose, onPick, onSelect, t
     setLoading(true);
     setError('');
     try {
+      // Primary: use API helper
       const res = await listSuppliers({ q: needle, page: pg, limit, status: 'active' });
       const data = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
       setRows(data);
-      setTotalPages(Number(res?.totalPages || 1) || 1);
+      setTotalPages(Number(res?.totalPages || res?.meta?.totalPages || 1) || 1);
     } catch (e) {
-      setError(e.message || 'Failed to load suppliers');
-      setRows([]);
-      setTotalPages(1);
+      console.warn('[SupplierPicker] listSuppliers() failed, trying fallback /supplier/list', e?.message || e);
+      // Fallback: call /supplier/list directly in case the helper targets `/supplier/`
+      try {
+        const params = new URLSearchParams({ q: needle || '', page: String(pg || 1), limit: String(limit), status: 'active' }).toString();
+        const url = `${API_ROOT}/supplier/list?${params}`;
+        const r = await fetch(url, { credentials: 'include' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = await r.json();
+        const data = Array.isArray(j?.data) ? j.data : Array.isArray(j) ? j : [];
+        setRows(data);
+        setTotalPages(Number(j?.totalPages || j?.meta?.totalPages || 1) || 1);
+        setError('');
+      } catch (e2) {
+        setError(e2.message || 'Failed to load suppliers');
+        setRows([]);
+        setTotalPages(1);
+      }
     } finally {
       setLoading(false);
     }
@@ -45,6 +63,7 @@ export default function SupplierPickerModal({ open, onClose, onPick, onSelect, t
   const onChangeQ = (e) => {
     const v = e.target.value;
     setQ(v);
+    console.debug('[SupplierPicker] searching:', v);
     setPage(1);
     if (debRef.current) clearTimeout(debRef.current);
     debRef.current = setTimeout(() => fetchSuppliers(v, 1), 300);
@@ -58,8 +77,8 @@ export default function SupplierPickerModal({ open, onClose, onPick, onSelect, t
 
   if (!open) return null;
 
-  return (
-    <div className="p-modal">
+  const modal = (
+    <div className="p-modal" style={{ zIndex: 2147483647 }}>
       <div className="p-modal__overlay" onClick={onClose} />
 
       <div className="p-modal__panel">
@@ -161,6 +180,8 @@ export default function SupplierPickerModal({ open, onClose, onPick, onSelect, t
       </div>
     </div>
   );
+
+  return createPortal(modal, document.body);
 }
 
 /*

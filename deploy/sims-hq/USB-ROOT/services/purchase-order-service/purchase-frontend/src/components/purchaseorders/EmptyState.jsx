@@ -9,29 +9,44 @@ export default function EmptyState({
   onNewLocal,
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-gray-200 bg-white px-8 py-14 text-center">
-      <div className="mb-4 rounded-full bg-gray-50 p-4 ring-1 ring-gray-200">
-        <ClipboardList className="h-8 w-8 text-gray-500" aria-hidden="true" />
+    <div className="p-card" style={{ textAlign: 'center', padding: '2.5rem' }}>
+      <div
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 56,
+          height: 56,
+          borderRadius: '9999px',
+          background: '#f3f4f6',
+          border: '1px solid #e5e7eb',
+          marginBottom: 12,
+        }}
+      >
+        <ClipboardList size={28} color="#6b7280" aria-hidden="true" />
       </div>
 
-      <h3 className="text-base font-semibold text-gray-900">{title}</h3>
-      <p className="mt-1 text-sm text-gray-500">{subtitle}</p>
+      <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: '#111827' }}>
+        {title}
+      </h3>
+      <p style={{ marginTop: 4, fontSize: '0.875rem', color: '#6b7280' }}>{subtitle}</p>
 
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+      <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
         <button
           type="button"
           onClick={onNewGST}
-          className="inline-flex items-center gap-2 rounded-md bg-emerald-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+          className="p-btn p-btn--primary"
         >
-          <Plus className="h-4 w-4" />
+          <Plus size={16} />
           New GST PO
         </button>
+
         <button
           type="button"
           onClick={onNewLocal}
-          className="inline-flex items-center gap-2 rounded-md bg-sky-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-sky-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2"
+          className="p-btn"
         >
-          <Plus className="h-4 w-4" />
+          <Plus size={16} />
           New Local Purchase
         </button>
       </div>
@@ -43,4 +58,10 @@ export default function EmptyState({
 [Logs]
 - onNewGST(): fired when user clicks "New GST PO" (create GST draft).
 - onNewLocal(): fired when user clicks "New Local Purchase" (create NON_GST draft).
+
+[Notes]
+- Converted Tailwind classes to `purchase.css` classes:
+  - Container → `p-card` with inline centering/padding.
+  - Buttons → `p-btn p-btn--primary` and `p-btn`.
+- Kept lucide icons; no Tailwind utilities remain.
 */

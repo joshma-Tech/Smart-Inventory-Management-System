@@ -28,10 +28,12 @@ function minusMonths(months) {
 }
 
 /**
- * Manages PO list filters + pagination in one place.
+ * usePOQueryState
+ * Manages PO list filters + paging.
+ *
  * Defaults:
  *  - preset: '365d' (Last 365 days)
- *  - status: 'OPEN' (draft+confirmed client-side)
+ *  - status: 'OPEN' (client-side open = draft + confirmed)
  *  - regime: 'ALL'
  *  - page: 1, size: 20
  */
@@ -46,7 +48,7 @@ export default function usePOQueryState(initial = {}) {
   const [page, setPage] = useState(initial.page ?? 1);
   const [size, setSize] = useState(initial.size ?? 20);
 
-  // Whenever a non-custom preset changes, update from/to
+  // Update from/to automatically when a non-custom preset is selected
   useEffect(() => {
     if (preset === 'custom') return;
     let start;
@@ -63,6 +65,7 @@ export default function usePOQueryState(initial = {}) {
     setTo(ymd(new Date()));
   }, [preset]);
 
+  // Explicitly set a custom range
   const setCustomRange = useCallback((fromStr, toStr) => {
     setPreset('custom');
     setFrom(fromStr ? String(fromStr) : '');
@@ -77,6 +80,8 @@ export default function usePOQueryState(initial = {}) {
     setPreset('365d');
     setPage(1);
     setSize(20);
+    setFrom('');
+    setTo('');
   }, []);
 
   // Map UI state to backend query params
@@ -86,16 +91,16 @@ export default function usePOQueryState(initial = {}) {
       size,
       from: from || undefined,
       to: to || undefined,
-      q: search || undefined,            // backend may ignore 'q'; harmless to send
+      q: search || undefined,
       supplier_id: supplierId || undefined,
     };
 
-    // status → exact match for server; "OPEN" must NOT be sent (would 0-match)
+    // If status is specific and not OPEN/ALL, send lowercase server value
     if (status && status !== 'ALL' && status !== 'OPEN') {
-      params.status = status.toLowerCase(); // draft | confirmed | cancelled
+      params.status = status.toLowerCase(); // 'draft' | 'confirmed' | 'cancelled'
     }
 
-    // regime → GST | NON_GST
+    // Regime mapping for server: LOCAL -> NON_GST
     if (regime === 'GST') params.tax_regime = 'GST';
     if (regime === 'LOCAL') params.tax_regime = 'NON_GST';
 
@@ -113,40 +118,31 @@ export default function usePOQueryState(initial = {}) {
 
   return {
     // state
-    search, supplierId, status, regime, preset, from, to, page, size,
+    search,
+    supplierId,
+    status,
+    regime,
+    preset,
+    from,
+    to,
+    page,
+    size,
+
     // setters
-    setSearch, setSupplierId, setStatus, setRegime, setPreset, setCustomRange, setFrom, setTo,
-    setPage, setSize, resetFilters,
-    // derived / for API
+    setSearch,
+    setSupplierId,
+    setStatus,
+    setRegime,
+    setPreset,
+    setCustomRange,
+    setFrom,
+    setTo,
+    setPage,
+    setSize,
+    resetFilters,
+
+    // derived / API
     apiParams,
     ...derived,
   };
 }
-
-/* ============================================================================
-usePOQueryState — manages filters & pagination for Purchase Orders list.
-
-Defaults:
-  preset='365d', status='OPEN', regime='ALL', page=1, size=20.
-
-State:
-  search, supplierId,
-  status: 'OPEN' | 'DRAFT' | 'CONFIRMED' | 'CANCELLED' | 'ALL',
-  regime: 'ALL' | 'GST' | 'LOCAL',
-  preset: '7d' | '14d' | '1m' | '3m' | '6m' | '365d' | 'custom',
-  from (YYYY-MM-DD), to (YYYY-MM-DD),
-  page, size.
-
-Setters:
-  setSearch, setSupplierId, setStatus, setRegime, setPreset, setCustomRange(from,to),
-  setFrom, setTo, setPage, setSize, resetFilters().
-
-Derived:
-  apiParams → maps to backend: { page, size, from?, to?, status?, tax_regime?, supplier_id?, q? }
-  isOpenMode (true when status==='OPEN' → client-side filter draft+confirmed)
-  hasCustomRange, rangeLabel.
-
-Notes:
-  • Non-custom presets auto-update {from,to}.
-  • regime 'LOCAL' → tax_regime='NON_GST' for server.
-=========================================================================== */

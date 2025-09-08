@@ -1,7 +1,8 @@
 // src/App.jsx  (DEV ONLY)
 import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
 import PurchaseOrdersPage from './pages/PurchaseOrders.jsx';
-
+import './styles/purchase.css';
+import './index.css';
 
 export default function App() {
   return (

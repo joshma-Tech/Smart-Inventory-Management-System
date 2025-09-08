@@ -2,19 +2,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import usePOQueryState from './usePOQueryState.js';
 import {
-  listPOs,
-  confirmPO,
-  cancelPO,
-  deletePO,
+  listPOs as apiListPOs,
+  confirmPO as apiConfirmPO,
+  cancelPO as apiCancelPO,
+  deletePO as apiDeletePO,
 } from '../../../api.js';
 
 /**
- * Fetches PO list using usePOQueryState and exposes row actions.
- * - Honors "OPEN" locally (filters draft+confirmed on the fetched page).
- * - Refetches on filter/pagination change.
+ * usePurchaseOrders
+ * - Accepts either: initialQuery (object) OR an object with { filters, paging }.
+ * - Returns: purchaseOrders, loading, error, page, size, total, totalPages,
+ *   confirmPO(id), cancelPO(id), deletePO(id), refresh(), query (usePOQueryState object)
  */
 export default function usePurchaseOrders(initialQuery = {}) {
-  const qs = usePOQueryState(initialQuery);
+  // allow caller to pass { filters, paging } from elsewhere
+  const initial =
+    initialQuery && (initialQuery.filters || initialQuery.paging)
+      ? { ...(initialQuery.filters || {}), ...(initialQuery.paging || {}) }
+      : initialQuery || {};
+
+  const qs = usePOQueryState(initial);
   const { apiParams, isOpenMode } = qs;
 
   const [rows, setRows] = useState([]);
@@ -28,34 +35,47 @@ export default function usePurchaseOrders(initialQuery = {}) {
     setLoading(true);
     setError(null);
 
-    // Abort previous in-flight
+    // Abort previous
     if (abortRef.current) abortRef.current.abort();
     const ac = new AbortController();
     abortRef.current = ac;
 
     try {
-      const res = await listPOs({ ...apiParams, signal: ac.signal });
-      // Backend returns: { page, size, total, data }
-      const serverRows = Array.isArray(res?.data) ? res.data : [];
+      // apiListPOs expects params; it supports signal via options in your api helper,
+      // but to be safe we pass signal inside params if listPOs accepts it.
+      const res = await apiListPOs({ ...apiParams, signal: ac.signal });
+
+      // typical backend shape: { page, size, total, data }
+      const serverRows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
       const filtered = isOpenMode
-        ? serverRows.filter(r => r?.status === 'draft' || r?.status === 'confirmed')
+        ? serverRows.filter((r) => r?.status === 'draft' || r?.status === 'confirmed')
         : serverRows;
 
       setRows(filtered);
+
+      const pageNum = Number(res?.page) || Number(apiParams?.page) || 1;
+      const sizeNum = Number(res?.size) || Number(apiParams?.size) || 20;
+      const totalNum = Number(res?.total) || 0;
+      const totalPages = Math.max(1, Math.ceil(totalNum / Math.max(1, sizeNum)));
+
       setPageMeta({
-        page: Number(res?.page) || apiParams.page || 1,
-        size: Number(res?.size) || apiParams.size || 20,
-        total: Number(res?.total) || 0,
-        totalPages: Math.max(1, Math.ceil((Number(res?.total) || 0) / (Number(res?.size) || 20))),
+        page: pageNum,
+        size: sizeNum,
+        total: totalNum,
+        totalPages,
       });
     } catch (e) {
-      if (e.name !== 'AbortError') setError(e);
+      if (e?.name !== 'AbortError') {
+        setError(e);
+        console.error('usePurchaseOrders: fetchList error', e);
+      }
     } finally {
       setLoading(false);
       abortRef.current = null;
     }
   }, [apiParams, isOpenMode]);
 
+  // fetch on mount + whenever apiParams changes
   useEffect(() => {
     fetchList();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -65,62 +85,56 @@ export default function usePurchaseOrders(initialQuery = {}) {
     fetchList();
   }, [fetchList]);
 
-  // Row actions (re-fetch after)
-  const doConfirm = useCallback(async (id) => {
-    await confirmPO(id);
-    await fetchList();
-  }, [fetchList]);
-
-  const doCancel = useCallback(async (id) => {
-    await cancelPO(id);
-    await fetchList();
-  }, [fetchList]);
-
-  const doDelete = useCallback(async (id) => {
-    await deletePO(id);
-    // If last item on page removed, move back a page when possible
-    if (rows.length === 1 && qs.page > 1) qs.setPage(qs.page - 1);
-    await fetchList();
-  }, [fetchList, rows.length, qs]);
-
-  const state = useMemo(() => ({
-    rows,
-    loading,
-    error,
-    ...pageMeta,
-  }), [rows, loading, error, pageMeta]);
-
-  return {
-    // table state
-    ...state,
-    // filters/pagination (bubble up for UI controls)
-    query: qs,
-    // helpers
-    refresh,
-    actions: {
-      confirm: doConfirm,
-      cancel: doCancel,
-      remove: doDelete,
+  // actions
+  const confirmPO = useCallback(
+    async (id) => {
+      if (!id) throw new Error('id required');
+      await apiConfirmPO(id);
+      await fetchList();
     },
-  };
+    [fetchList]
+  );
+
+  const cancelPO = useCallback(
+    async (id) => {
+      if (!id) throw new Error('id required');
+      await apiCancelPO(id);
+      await fetchList();
+    },
+    [fetchList]
+  );
+
+  const deletePO = useCallback(
+    async (id) => {
+      if (!id) throw new Error('id required');
+      await apiDeletePO(id);
+      // if we removed the last item on page and page > 1, step back
+      if (rows.length === 1 && qs.page > 1) {
+        qs.setPage(qs.page - 1);
+      }
+      await fetchList();
+    },
+    [fetchList, rows.length, qs]
+  );
+
+  const result = useMemo(
+    () => ({
+      purchaseOrders: rows,
+      loading,
+      error,
+      page: pageMeta.page,
+      size: pageMeta.size,
+      total: pageMeta.total,
+      totalPages: pageMeta.totalPages,
+      // actions aligned with PurchaseOrdersList.jsx usage
+      confirmPO,
+      cancelPO,
+      deletePO,
+      refresh,
+      query: qs,
+    }),
+    [rows, loading, error, pageMeta, confirmPO, cancelPO, deletePO, refresh, qs]
+  );
+
+  return result;
 }
-
-/* ============================================================================
-usePurchaseOrders — data + actions for the PO table (list view).
-
-Input:
-  initialQuery? → forwarded to usePOQueryState().
-
-Returns:
-  rows, loading, error,
-  page, size, total, totalPages,
-  query: (all state & setters from usePOQueryState),
-  refresh(): refetch list,
-  actions: { confirm(id), cancel(id), remove(id) }.
-
-Behavior:
-  • Auto-fetch via listPOs(query.apiParams) on any filter/pagination change.
-  • If query.status === 'OPEN', rows are filtered client-side to draft+confirmed.
-  • In-flight fetches are aborted on rapid changes (AbortController).
-  • After delete, if it was the last row on the page, steps back a page when possible.
-=========================================================================== */
