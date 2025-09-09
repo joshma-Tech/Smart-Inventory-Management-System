@@ -193,9 +193,13 @@ export async function uploadImage(file) {
   return res.json(); // { ok, key, url }
 }
 
+// api.js
 export function mediaURL(key) {
-  // Stream through gateway (cache-friendly)
-  return `${MEDIA_BASE}/${encodeURIComponent(key)}`;
+  const proto = window.location.protocol;
+  const host  = window.location.hostname;
+  const MEDIA_BASE = `${proto}//${host}:40001/product/media`;
+  // IMPORTANT: encodeURI keeps path slashes intact
+  return `${MEDIA_BASE}/${encodeURI(key)}`;
 }
 
 /* =======================
