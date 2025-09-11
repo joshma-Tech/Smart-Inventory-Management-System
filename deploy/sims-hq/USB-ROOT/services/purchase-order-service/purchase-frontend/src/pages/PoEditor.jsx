@@ -61,6 +61,26 @@
     Array.isArray(r) ? r :
     r?.data ?? r?.rows ?? r?.items ?? r?.results ?? r?.suppliers ?? [];
 
+  // show blank for 0 and trim trailing zeros
+const prettyNum = (v) => {
+  const n = Number(v);
+  if (!isFinite(n) || n === 0) return "";
+  return String(n).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
+};
+
+// clamps for discount inputs
+const clampPct = (v) => Math.min(Math.max(Number(v || 0), 0), 100);
+const clampAmt = (v, max) => Math.min(Math.max(Number(v || 0), 0), Number(max || 0));
+
+// convert between % and ₹ (per-unit discount)
+const toAmountFromPct = (pct, unit) =>
+  round2(clampAmt((Number(unit) || 0) * clampPct(pct) / 100, unit));
+
+const toPctFromAmount = (amt, unit) =>
+  Number(unit) ? round2((clampAmt(amt, unit) / Number(unit)) * 100) : 0;
+
+
+
 // make any of: absolute URL | /product/media/<key> | bare key → absolute URL
 const absImage = (src) => {
   if (!src) return '';
@@ -80,8 +100,9 @@ const absImage = (src) => {
 
 
   /* build a "safe" full-PO fetch using your getOne ?include=… convention */
-  const fetchPOWith = async (id) => {
-  const r = await exportPO(id);
+ const fetchPOWith = async (id) => {
+  if (!id) throw new Error("Missing PO id");
+  const r = await exportPO(id); // or getPO(`${id}?include=lines,charges,attachments`)
   return r?.data ?? r;
 };
 
@@ -365,7 +386,8 @@ async function onAddItemWithOptions(productFull, variantId = null, sellUomId = n
     const [showBillDiscount, setShowBillDiscount] = useState(false);
 
     // forms
-    const [chargeForm, setChargeForm] = useState({ label: "", amount: "", gst_rate: 0, tax_inclusive: false });
+    const [chargeForm, setChargeForm] = useState({ label: "", amount: "", gst_rate: 0 });
+    const [draftChargeId, setDraftChargeId] = useState(null); 
 
     // notes / terms
     const [showNotes, setShowNotes] = useState(false);
@@ -386,9 +408,14 @@ async function onAddItemWithOptions(productFull, variantId = null, sellUomId = n
 
     const isEditingExisting = mode === "edit" && params?.id;
     const isGST = (po?.tax_regime || regime) === "GST";
-    const canEdit = !!po && po.status === "draft";
+    const canEdit = !!po && !["confirmed", "cancelled"].includes(String(po.status || "").toLowerCase());
     const hasLines = lines.length > 0;
     const agg = useLineAgg(lines, isGST);
+    // --- table column widths (GST vs NON_GST) ---
+
+//  No  Items/Services           HSN/SAC  QTY    PRICE   DISC    TAX     AMOUNT
+const GRID_GST   = "40px minmax(140px,1fr) 180px 260px 140px 160px 120px 150px";
+const GRID_LOCAL = "40px minmax(140px,1fr) 260px 150px 160px";
     /* ------------ styles (inline only) ------------ */
     const S = {
       page: { padding: 16, fontFamily: `Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial`, color: "#111827" },
@@ -410,17 +437,15 @@ async function onAddItemWithOptions(productFull, variantId = null, sellUomId = n
       smallInput: { width: 120, padding: "8px 10px", borderRadius: 8, border: "1px solid #E6E9EE", background: "#fff", textAlign: "left" },
       select: { width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid #E6E9EE", background: "#fff" },
 
-      grid: { display: "grid", gridTemplateColumns: "minmax(680px, 1fr) 380px", gap: 12 },
+      grid: { display: "grid", gridTemplateColumns: "minmax(800px, 1fr) 980px", gap: 12 },
 
       tableCard: { border: "1px solid #E6E9EE", borderRadius: 8, overflow: "hidden", background: "#fff" },
       headCell: { padding: "10px 12px", background: "#F3F4F6", borderBottom: "1px solid #E6E9EE", borderRight: "1px solid #E6E9EE", fontWeight: 700, textAlign: "left" },
       rowGrid: (gst) => ({
-        display: "grid",
-        gridTemplateColumns: gst
-          ? "60px 1.4fr 120px 90px 120px 110px 90px 130px"
-          : "60px 1.7fr 90px 120px 130px 130px",
-        alignItems: "center"
-      }),
+  display: "grid",
+  gridTemplateColumns: gst ? GRID_GST : GRID_LOCAL,
+  alignItems: "center"
+}),
       dashedAdd: { border: "2px dashed #9CA3AF", borderRadius: 8, padding: 10, margin: 10, display: "flex", alignItems: "center", justifyContent: "center", color: "#374151", fontWeight: 700, cursor: "pointer" },
       scanBtn: { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, border: "1px solid #E6E9EE", height: 40, borderRadius: 8, background: "#fff", padding: "0 12px", cursor: "pointer", marginRight: 10 },
 
@@ -431,7 +456,26 @@ async function onAddItemWithOptions(productFull, variantId = null, sellUomId = n
       modal: { width: 780, maxWidth: "95vw", maxHeight: "80vh", overflow: "auto", background: "#fff", borderRadius: 10, border: "1px solid #E6E9EE", boxShadow: "0 10px 30px rgba(2,6,23,0.15)" },
       
       signatureBox: { border: "2px dashed #9CA3AF", borderRadius: 8, minHeight: 96, display: "flex", alignItems: "center", justifyContent: "center", color: "#374151" },
+
+headCellLast: { padding: "10px 12px", background: "#F3F4F6", borderBottom: "1px solid #E6E9EE", fontWeight: 700, textAlign: "left" },
+
+bodyCell: { padding: "8px 12px", borderRight: "1px solid #E6E9EE" },
+bodyCellLast: { padding: "8px 12px" },
+
+colorPill: {
+  padding: "2px 8px",
+  borderRadius: 6,
+  border: "1px solid #E6E9EE",
+  background: "#F9FAFB",
+  fontSize: 12,
+  fontWeight: 600,
+  color: "#374151"
+},
+
     };
+
+
+    
 
     /* ------------ bootstrap (edit mode) ------------ */
   useEffect(() => {
@@ -530,16 +574,17 @@ setTimeout(() => enrichProductsInList(list, setItemResults), 0);
     }, [itemQ, barcode, itemOpen]);
 
     /* ------------ helpers ------------ */
- async function refetchAll(id = po?.id) {
+async function refetchAll(idOverride = po?.id) {
+  const id = idOverride ?? po?.id;
   if (!id) return;
-  const full = await fetchPOWith(id, "lines,charges,attachments");
 
-  // unwrap gateway wrapper { data: ... }
-const view = await fetchPOWith(params.id);
-setPo(view);
-setLines(Array.isArray(view?.lines) ? view.lines : []);
-setCharges(Array.isArray(view?.charges) ? view.charges : []);
-setAttachments(Array.isArray(view?.attachments) ? view.attachments : []);
+  const view = await fetchPOWith(id);   // ✅ use id, not params.id
+  const V = view?.data ?? view;
+
+  setPo(V);
+  setLines(Array.isArray(V?.lines) ? V.lines : []);
+  setCharges(Array.isArray(V?.charges) ? V.charges : []);
+  setAttachments(Array.isArray(V?.attachments) ? V.attachments : []);
 }
 // After lines load, best-effort fetch UOMs so qty shows "PCS" chips
 useEffect(() => {
@@ -609,10 +654,13 @@ useEffect(() => {
     valid_till: todayISO(),
   };
 
-      const created = await createPO(body);
-      setPo(created);
-      setPickOpen(false);
-      await refetchAll(created?.id);
+     const created = await createPO(body);
+const createdObj = created?.data ?? created;   // unwrap gateway wrapper
+const createdId  = createdObj?.id;             // get the real id
+
+setPo(createdObj);
+setPickOpen(false);
+await refetchAll(createdId);                   // pass the id you just got
     } catch (e) {
       alert(e?.message || "Failed to create purchase order with this supplier.");
     }
@@ -688,22 +736,35 @@ useEffect(() => {
       await refetchAll();
     }
 
-    async function onUpdateLine(lineId, patch) { await updateLine(po.id, lineId, patch); await refetchAll(); }
-    async function onDeleteLine(lineId) { if (confirm("Remove this line?")) { await deleteLine(po.id, lineId); await refetchAll(); } }
+    async function onUpdateLine(lineId, patch) {
+  await updateLine(po.id, lineId, patch);
+  await recomputePO(po.id);   // ensure percent/amount discount & taxes recalc
+  await refetchAll();
+}
+    async function onDeleteLine(lineId) {
+  if (!confirm("Remove this line?")) return;
+  await deleteLine(po.id, lineId);
+  await recomputePO(po.id);
+  await refetchAll();
+}
 
     async function onAddCharge() {
       if (!chargeForm.label || !chargeForm.amount) return;
       await addCharge(po.id, {
-        label: chargeForm.label,
-        amount: Number(chargeForm.amount),
-        gst_rate: isGST ? Number(chargeForm.gst_rate || 0) : 0,
-        tax_inclusive: !!chargeForm.tax_inclusive,
-      });
-      setChargeForm({ label: "", amount: "", gst_rate: 0, tax_inclusive: false });
+  label: chargeForm.label,
+  amount: Number(chargeForm.amount),
+  gst_rate: isGST ? Number(chargeForm.gst_rate || 0) : 0,
+});
+setChargeForm({ label: "", amount: "", gst_rate: 0 });
       setShowAddCharge(false);
+      await recomputePO(po.id);
       await refetchAll();
     }
-    async function onUpdateCharge(c, patch) { await updateCharge(po.id, c.id, patch); await refetchAll(); }
+     async function onUpdateCharge(c, patch) {
+         await updateCharge(po.id, c.id, patch);
+   await recomputePO(po.id);
+   await refetchAll();
+ }
     async function onDeleteCharge(c) { if (confirm("Remove this charge?")) { await deleteCharge(po.id, c.id); await refetchAll(); } }
 
     async function saveNotesTerms({ note, terms }) {
@@ -897,9 +958,7 @@ useEffect(() => {
     const LinesTable = (
       <div style={S.tableCard}>
         {/* header row */}
-        <div style={{ display: "grid", gridTemplateColumns: isGST
-          ? "60px 1.4fr 120px 90px 120px 110px 90px 130px"
-          : "60px 1.7fr 90px 120px 130px 130px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: isGST ? GRID_GST : GRID_LOCAL }}>
           <div style={S.headCell}>No</div>
           <div style={S.headCell}>Items / Services</div>
           {isGST && <div style={S.headCell}>HSN / SAC</div>}
@@ -907,29 +966,10 @@ useEffect(() => {
           <div style={S.headCell}>PRICE/ITEM (₹)</div>
           {isGST && <div style={S.headCell}>DISCOUNT</div>}
           {isGST && <div style={S.headCell}>TAX</div>}
-          <div style={{ ...S.headCell, textAlign: "right" }}>AMOUNT (₹)</div>
+          <div style={{ ...S.headCellLast, textAlign: "right" }}>AMOUNT (₹)</div>
         </div>
 
-        {/* add row + scan button (like screenshot) */}
-        {canEdit && (
-          <div style={{ padding: "6px 8px", borderBottom: "1px solid #F3F4F6", display: "flex", gap: 10, alignItems: "center" }}>
-            <div onClick={() => setItemOpen(true)} style={{ ...S.dashedAdd, flex: 1 }}>
-              <Plus size={16}/> Add Item
-            </div>
-            <button style={S.scanBtn} onClick={() => { setItemOpen(true); setBarcode(""); }}>
-              <Barcode size={16}/> Scan Barcode
-            </button>
-          </div>
-        )}
-
-        {/* summary row: Discount, GST, Amount */}
-  <div style={{ ...S.rowGrid(isGST), padding: "8px 10px", borderBottom: "1px solid #E6E9EE", background: "#FAFAFA" }}>
-    <div style={{ gridColumn: isGST ? "1 / 6" : "1 / 5", fontWeight: 700, color: "#374151" }}>SUBTOTAL</div>
-    {isGST && <div style={{ fontWeight: 700 }}>{INR(agg.discountTotal)}</div>}
-    {isGST && <div style={{ fontWeight: 700 }}>{INR(agg.taxTotal)}</div>}
-    <div style={{ textAlign: "right", fontWeight: 800 }}>{INR(agg.lineTotal)}</div>
-  </div>
-
+    
 
 
 
@@ -937,130 +977,272 @@ useEffect(() => {
         {lines.map((L, idx) => {
           const amount = round2(Number(L.line_total ?? (L.qty * L.unit_price)));
           return (
-            <div key={L.id} style={{ ...S.rowGrid(isGST), padding: "8px 10px", borderBottom: "1px solid #F8FAFC" }}>
-              <div>{idx + 1}</div>
+           <div
+  key={L.id}
+  style={{ ...S.rowGrid(isGST), borderBottom: "1px solid #E6E9EE" }}
 
-           /* Items / Services (name + variant/desc editable line) */
-<div style={{ fontWeight: 600 }}>
-  {L.product_name}
-  <div style={{ marginTop: 6 }}>
+
+  
+>
+  {/* No. */}
+  <div style={S.bodyCell}>{idx + 1}</div>
+
+
+
+
+  {/* Items / Services: name + color pill on first line, description editable below */}
+  <div style={S.bodyCell}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
+      <span>{L.product_name}</span>
+      {!!(L.color || L.colour) && (
+        <span style={S.colorPill}>color : {L.color || L.colour}</span>
+      )}
+    </div>
+
+    <div style={{ marginTop: 6 }}>
+      <input
+        disabled={!canEdit}
+        style={{ ...S.input, background: "#F9FAFB" }}
+        placeholder="Enter Description (optional)"
+        value={L.description || ""}
+        onChange={(e) => onUpdateLine(L.id, { description: e.target.value })}
+      />
+    </div>
+  </div>
+
+{/* HSN / SAC (locked) */}
+{isGST && (
+  <div style={S.bodyCell}>
     <input
-      disabled={!canEdit}
-      style={{ ...S.input, background: "#F3F4F6" }}
-      placeholder="Enter Description (optional)"
-      value={L.description || L.color || ""}
-      onChange={(e) => onUpdateLine(L.id, { description: e.target.value })}
+      readOnly
+      style={{ ...S.input, width: "100%", background: "#F9FAFB", color: "#6B7280" }}
+      value={L.hsn || ""}
     />
   </div>
-</div>
-
-              {isGST && (
-                <div>
-                  <input disabled={!canEdit} style={S.input} value={L.hsn || ""} onChange={(e)=>onUpdateLine(L.id, { hsn: e.target.value })}/>
-                </div>
-              )}
-
-            <div>
-  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+)}
+{/* QTY */}
+<div style={S.bodyCell}>
+  <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8, alignItems: "center" }}>
     <input
       type="number"
       min="0"
       step="1"
       disabled={!canEdit}
-      style={{ ...S.input, width: 90 }}
-      value={L.qty}
+      style={{ ...S.input, width: "100%" }}
+      value={Number(L.qty ?? 0)}
       onChange={(e) => onUpdateLine(L.id, { qty: Number(e.target.value || 0) })}
     />
     {!!L.sell_uom_id && (
-      <span
-        style={{
-          padding: "6px 10px",
-          borderRadius: 8,
-          border: "1px solid #E6E9EE",
-          background: "#EEF2FF",
-          fontSize: 12,
-          whiteSpace: "nowrap",
-        }}
-      >
+      <span style={{
+        padding: "6px 10px",
+        borderRadius: 8,
+        border: "1px solid #E6E9EE",
+        background: "#EEF2FF",
+        fontSize: 12,
+        whiteSpace: "nowrap"
+      }}>
         {uomLabel(L.sell_uom_id)}
       </span>
     )}
   </div>
 </div>
 
-              <div>
-                <input type="number" min="0" step="0.01" disabled={!canEdit} style={S.input}
-                      value={L.unit_price} onChange={(e)=>onUpdateLine(L.id, { unit_price: Number(e.target.value || 0) })}/>
-              </div>
+ {/* PRICE / ITEM */}
+<div style={S.bodyCell}>
+  <input
+    type="number"
+    min="0"
+    step="0.01"
+    disabled={!canEdit}
+    style={{ ...S.input, width: "100%" }}              // let the grid control the width
+    value={Number(L.unit_price ?? 0)}                  // <- this makes 0 instead of "0.000"
+    onChange={(e) =>
+      onUpdateLine(L.id, { unit_price: Number(e.target.value || 0) })
+    }
+  />
+</div>
 
-            {isGST && (
-  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-      <span style={S.small}>%</span>
-      <input
-        type="number"
-        step="0.01"
-        disabled={!canEdit}
-        style={S.input}
-        placeholder="0"
-        value={L.discount_type === "PERCENT" ? (L.discount_value || "") : ""}
-        onChange={(e) =>
-          onUpdateLine(L.id, {
-            discount_type: "PERCENT",
-            discount_value: Number(e.target.value || 0),
-          })
-        }
-      />
-    </div>
-    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-      <span style={S.small}>₹</span>
-      <input
-        type="number"
-        step="0.01"
-        disabled={!canEdit}
-        style={S.input}
-        placeholder="0"
-        value={L.discount_type === "AMOUNT" ? (L.discount_value || "") : ""}
-        onChange={(e) =>
-          onUpdateLine(L.id, {
-            discount_type: "AMOUNT",
-            discount_value: Number(e.target.value || 0),
-          })
-        }
-      />
+  {/* DISCOUNT – stack: % on top, ₹ below */}
+{isGST && (
+  <div style={S.bodyCell}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      {/* % Discount (auto-fills from ₹ when type=AMOUNT) */}
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <span style={S.small}>%</span>
+        <input
+          type="number"
+          min="0"
+          max="100"
+          step="0.01"
+          disabled={!canEdit}
+          style={{ ...S.input, width: "100%" }}
+          placeholder="0"
+          value={prettyNum(
+            L.discount_type === "PERCENT"
+              ? clampPct(L.discount_value)
+              : toPctFromAmount(L.discount_value, L.unit_price)
+          )}
+          onChange={(e) => {
+            const pct = clampPct(e.target.value);
+            onUpdateLine(L.id, { discount_type: "PERCENT", discount_value: pct });
+          }}
+        />
+      </div>
+
+      {/* ₹ Discount (auto-fills from % when type=PERCENT) */}
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <span style={S.small}>₹</span>
+        <input
+          type="number"
+          min="0"
+          step="0.01"
+          disabled={!canEdit}
+          style={{ ...S.input, width: "100%" }}
+          placeholder="0"
+          value={prettyNum(
+            L.discount_type === "AMOUNT"
+              ? clampAmt(L.discount_value, L.unit_price)
+              : toAmountFromPct(L.discount_value, L.unit_price)
+          )}
+          onChange={(e) => {
+            const amt = clampAmt(e.target.value, L.unit_price);
+            onUpdateLine(L.id, { discount_type: "AMOUNT", discount_value: amt });
+          }}
+        />
+      </div>
     </div>
   </div>
 )}
+  {/* TAX */}
+  {isGST && (
+    <div style={S.bodyCell}>
+      <input
+        disabled
+          style={{ ...S.input, width: "100%" }} 
+        value={round2(
+          Number(
+            L.line_tax ??
+              ((Number(L.qty || 0) * Number(L.unit_price || 0) -
+                (L.discount_type === "PERCENT"
+                  ? Number(L.unit_price || 0) *
+                    Math.min(Math.max(Number(L.discount_value || 0), 0), 100) /
+                    100
+                  : L.discount_type === "AMOUNT"
+                  ? Math.min(
+                      Math.max(Number(L.discount_value || 0), 0),
+                      Number(L.unit_price || 0)
+                    )
+                  : 0)) *
+                Number(L.tax_pct || 0) /
+                100)
+          )
+        )}
+      />
+      <div style={S.small}>( {Number(L.tax_pct || 0)}% )</div>
+    </div>
+  )}
 
-           {isGST && (
-  <div>
-    <input
-      disabled
-      style={S.input}
-      value={round2(Number(L.line_tax ?? ((Number(L.qty||0) * Number(L.unit_price||0) -
-        (L.discount_type === "PERCENT"
-          ? Number(L.unit_price||0) * Math.min(Math.max(Number(L.discount_value||0),0),100) / 100
-          : (L.discount_type === "AMOUNT"
-              ? Math.min(Math.max(Number(L.discount_value||0),0), Number(L.unit_price||0))
-              : 0)
-        )) * Number(L.tax_pct||0) / 100)))}
-    />
-    <div style={S.small}>( {Number(L.tax_pct || 0)}% )</div>
+  {/* AMOUNT */}
+  <div style={{ ...S.bodyCellLast, textAlign: "right", fontWeight: 700 }}>
+    {INR(round2(Number(L.line_total ?? L.qty * L.unit_price)))}
   </div>
-)}
 
-              <div style={{ textAlign: "right", fontWeight: 700 }}>{INR(amount)}</div>
-
-              {canEdit && (
-                <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end", paddingTop: 6 }}>
-                  <button style={S.btn} onClick={() => onDeleteLine(L.id)}>
-                    <Trash2 size={14}/> Remove
-                  </button>
-                </div>
-              )}
-            </div>
+  {/* Remove row action */}
+  {canEdit && (
+    <div
+      style={{
+        gridColumn: "1 / -1",
+        display: "flex",
+        justifyContent: "flex-end",
+        paddingTop: 6
+      }}
+    >
+      <button style={S.btn} onClick={() => onDeleteLine(L.id)}>
+        <Trash2 size={14} /> Remove
+      </button>
+    </div>
+  )}
+</div>
           );
         })}
+
+{/* add row + scan button (like screenshot) */}
+{canEdit && (
+  <div style={{ padding: "6px 8px", borderBottom: "1px solid #F3F4F6", display: "flex", gap: 10, alignItems: "center" }}>
+    <div onClick={() => setItemOpen(true)} style={{ ...S.dashedAdd, flex: 1 }}>
+      <Plus size={16}/> Add Item
+    </div>
+    <button style={S.scanBtn} onClick={() => { setItemOpen(true); setBarcode(""); }}>
+      <Barcode size={16}/> Scan Barcode
+    </button>
+  </div>
+)}
+{/* subtotal row (below Add Item) */}
+{lines.length > 0 && (
+  <div
+    style={{
+      ...S.rowGrid(isGST),
+      padding: "8px 10px",
+      borderTop: "1px solid #E6E9EE",
+      borderBottom: "1px solid #E6E9EE",
+      background: "#FAFAFA",
+      alignItems: "center"
+    }}
+  >
+    {/* label → right aligned, divider to its right */}
+    <div
+      style={{
+        gridColumn: isGST ? "1 / 6" : "1 / 5",
+        textAlign: "right",
+        fontWeight: 700,
+        color: "#374151",
+        paddingRight: 12,
+        borderRight: "1px solid #E6E9EE"
+      }}
+    >
+      SUBTOTAL
+    </div>
+
+    {/* Discount (GST only) with left & right dividers */}
+    {isGST && (
+      <div
+        style={{
+          fontWeight: 700,
+          paddingLeft: 12,
+          paddingRight: 12,
+          borderRight: "1px solid #E6E9EE"
+        }}
+      >
+        {INR(agg.discountTotal)}
+      </div>
+    )}
+
+    {/* Tax (GST only) with left & right dividers */}
+    {isGST && (
+      <div
+        style={{
+          fontWeight: 700,
+          paddingLeft: 12,
+          paddingRight: 12,
+          borderRight: "1px solid #E6E9EE"
+        }}
+      >
+        {INR(agg.taxTotal)}
+      </div>
+    )}
+
+    {/* Total (always) with left divider */}
+    <div
+      style={{
+        textAlign: "right",
+        fontWeight: 800,
+        paddingLeft: 12
+      }}
+    >
+      {INR(agg.lineTotal)}
+    </div>
+  </div>
+)}
 
         {lines.length === 0 && (
           <div style={{ padding: 16, textAlign: "center", color: "#6B7280" }}>
@@ -1069,107 +1251,348 @@ useEffect(() => {
         )}
       </div>
     );
+/*{lines.length > 0 && (
+  <div style={{ ...S.rowGrid(isGST), padding: "8px 10px", borderTop: "1px solid #E6E9EE", background: "#FAFAFA" }}>
+    <div style={{ gridColumn: isGST ? "1 / 6" : "1 / 5", fontWeight: 700, color: "#374151" }}>SUBTOTAL</div>
+    {isGST && <div style={{ fontWeight: 700 }}>{INR(agg.discountTotal)}</div>}
+    {isGST && <div style={{ fontWeight: 700 }}>{INR(agg.taxTotal)}</div>}
+    <div style={{ textAlign: "right", fontWeight: 800 }}>{INR(agg.lineTotal)}</div>
+  </div>
+)} */
 
-    /* ------------ right totals/charges card (mirrors screenshot wording) ------------ */
-    const TotalsCard = (
-      <div style={S.rightCard}>
-        <div style={S.sectionTitle}>Additional Charges / Discount / Totals</div>
+  
 
-        {/* existing charges */}
-        {isGST && (charges || []).map((c) => (
-          <div key={c.id} style={{ display: "grid", gridTemplateColumns: "1fr 90px 80px 30px", gap: 6, marginBottom: 6 }}>
-            <input disabled={!canEdit} style={S.input} value={c.label} onChange={(e)=>onUpdateCharge(c, { label: e.target.value })}/>
-            <input disabled={!canEdit} type="number" step="0.01" style={S.input} value={c.amount} onChange={(e)=>onUpdateCharge(c, { amount: Number(e.target.value || 0) })}/>
-            <input disabled={!canEdit} type="number" step="0.1" style={S.input} value={c.gst_rate} onChange={(e)=>onUpdateCharge(c, { gst_rate: Number(e.target.value || 0) })}/>
-            {canEdit && <button title="Delete" onClick={()=>onDeleteCharge(c)} style={{ ...S.btn, padding: 0, width: 30, height: 36, justifyContent: "center" }}><Trash2 size={14}/></button>}
-            <label style={{ gridColumn: "1 / -1", display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <input type="checkbox" disabled={!canEdit} checked={!!c.tax_inclusive}
-                    onChange={(e)=>onUpdateCharge(c, { tax_inclusive: e.target.checked })}/>
-              <span style={S.small}>Tax inclusive</span>
-            </label>
-          </div>
-        ))}
+// helpers for showing SGST/CGST/IGST rows in totals box
+const sameStr = (a,b) => String(a||'').trim().toLowerCase() === String(b||'').trim().toLowerCase();
+const isIntraState = () =>
+  isGST && po?.ship_from_state && po?.ship_to_state && sameStr(po.ship_from_state, po.ship_to_state);
 
-        {/* add-charge link (GST only) */}
-        {isGST && canEdit && !showAddCharge && (
-          <button onClick={() => setShowAddCharge(true)} style={{ ...S.btn, width: "100%", marginBottom: 8 }}>
-            <Plus size={14}/> Add Additional Charges
-          </button>
-        )}
+// effective overall GST rate from header totals (handles mixed slabs)
+const overallRate = () => {
+  const txbl = Number(po?.taxable_total || 0);
+  const tax  = Number(po?.tax_total || 0);
+  return txbl > 0 ? round2((tax / txbl) * 100) : 0;
+};
 
-        {/* inline add-charge form */}
-        {isGST && canEdit && showAddCharge && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 90px 80px 90px", gap: 6, margin: "8px 0" }}>
-            <input placeholder="Label (e.g. Freight)" style={S.input}
-                  value={chargeForm.label} onChange={(e)=>setChargeForm(f=>({ ...f, label: e.target.value }))}/>
-            <input placeholder="Amount" type="number" step="0.01" style={S.input}
-                  value={chargeForm.amount} onChange={(e)=>setChargeForm(f=>({ ...f, amount: e.target.value }))}/>
-            <input placeholder="GST %" type="number" step="0.1" style={S.input}
-                  value={chargeForm.gst_rate} onChange={(e)=>setChargeForm(f=>({ ...f, gst_rate: e.target.value }))}/>
-            <button style={S.btn} onClick={onAddCharge}><Plus size={14}/> Add</button>
-            <label style={{ gridColumn: "1 / -1", display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <input type="checkbox" checked={chargeForm.tax_inclusive}
-                    onChange={(e)=>setChargeForm(f=>({ ...f, tax_inclusive: e.target.checked }))}/>
-              <span style={S.small}>Tax inclusive</span>
-            </label>
-          </div>
-        )}
 
-        {/* “Taxable Amount” row like screenshot */}
-        <div style={{ margin: "10px 0 6px", borderTop: "1px solid #F3F4F6", paddingTop: 10, display: "grid", gridTemplateColumns: "1fr auto" }}>
-          <div>Taxable Amount</div>
-          <div style={{ textAlign: "right", fontWeight: 700 }}>{INR(po?.taxable_total)}</div>
-        </div>
+// REPLACE the whole function upsertDraftCharge(...) with this
 
-        {/* “Add Discount” toggle (bill-level) */}
-        {!showBillDiscount && (
-          <button onClick={() => setShowBillDiscount(true)} style={{ ...S.btn, width: "100%" }}>
-            + Add Discount
-          </button>
-        )}
 
-        {showBillDiscount && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginTop: 8 }}>
-            <select disabled={!canEdit} value={po?.bill_discount_type || "NONE"} onChange={(e)=>onHeaderChange({ bill_discount_type: e.target.value })} style={S.select}>
-              <option value="NONE">None</option>
-              <option value="PERCENT">% Percent</option>
-              <option value="AMOUNT">₹ Amount</option>
-            </select>
-            <input disabled={!canEdit || (po?.bill_discount_type || "NONE")==="NONE"} type="number" step="0.01" style={S.input}
-                  value={po?.bill_discount_value || 0} onChange={(e)=>onHeaderChange({ bill_discount_value: Number(e.target.value || 0) })}/>
-            <select disabled={!canEdit} value={po?.bill_discount_scope || "AFTER_TAX"} onChange={(e)=>onHeaderChange({ bill_discount_scope: e.target.value })} style={{ ...S.select, gridColumn: "1 / -1" }}>
-              <option value="BEFORE_TAX">Before Tax</option>
-              <option value="AFTER_TAX">After Tax</option>
-            </select>
-          </div>
-        )}
+async function addNewCharge() {
+  if (!po?.id) return;
+  if ((charges || []).length >= 2) {
+    alert("You can add up to 2 additional charges.");
+    return;
+  }
+  await addCharge(po.id, {
+    label: "Additional charge",
+    amount: 0,
+    gst_rate: isGST ? 0 : 0,
+  });
+  await recomputePO(po.id);
+  await refetchAll();
+}
 
-        {/* auto round off toggle like screenshot */}
-        <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8 }}>
-          <input type="checkbox" disabled={!canEdit} checked={!!po?.auto_round_off} onChange={(e)=>onHeaderChange({ auto_round_off: e.target.checked })}/>
-          <span style={S.small}>Auto Round Off</span>
-        </div>
+  const TotalsCard = (
+  <div style={S.rightCard}>
+    {/* existing charges (editable) */}
+{isGST && (charges || []).map((c) => {
+  const taxPreview = round2(Number(c.amount || 0) * Number(c.gst_rate || 0) / 100);
 
-        {/* total amount big row */}
-        <div style={{ marginTop: 10, borderTop: "1px solid #F3F4F6", paddingTop: 10, display: "grid", gridTemplateColumns: "1fr auto", gap: 6 }}>
-          <div style={{ fontWeight: 800 }}>Total Amount</div>
-          <div style={{ textAlign: "right", fontWeight: 800, fontSize: 16 }}>{INR(po?.grand_total)}</div>
-        </div>
+  return (
+    <div
+      key={c.id}
+      style={{
+        display: "grid",
+        gridTemplateColumns: "1fr 110px 100px 36px",
+        gap: 6,
+        marginBottom: 4,
+        alignItems: "center",
+      }}
+    >
+      {/* Label (left) – uncontrolled + save onBlur so spaces work and typing doesn't get reset */}
+      <input
+        disabled={!canEdit}
+        style={S.input}
+        defaultValue={c.label || ""}
+        onBlur={(e) => {
+          const val = e.target.value;
+          if (val !== c.label) onUpdateCharge(c, { label: val });
+        }}
+        placeholder="Charge (eg. Transport)"
+      />
 
-        {/* (optional visual only) payment amount field like screenshot */}
-        <div style={{ marginTop: 8 }}>
-          <input disabled placeholder="Enter Payment amount" style={{ ...S.input, textAlign: "right", opacity: 0.7 }}/>
-        </div>
+      {/* Amount ₹ – show blank if 0; let user type freely; save onBlur */}
+      <input
+        disabled={!canEdit}
+        type="text"
+        inputMode="decimal"
+        style={S.input}
+        defaultValue={Number(c.amount || 0) === 0 ? "" : String(c.amount)}
+        onBlur={(e) => {
+          const raw = e.target.value.trim();
+          const num = raw === "" ? 0 : Number(raw);
+          if (!Number.isNaN(num) && num !== Number(c.amount || 0)) {
+            onUpdateCharge(c, { amount: num });
+          }
+        }}
+        placeholder="₹"
+      />
 
-        {/* signature stub (visual parity) */}
-        <div style={{ marginTop: 16 }}>
-          <div style={S.small}>Authorized signatory for <strong>Business Name</strong></div>
-          <div style={{ marginTop: 6, ...S.signatureBox }}>
-            + Add Signature
-          </div>
-        </div>
+      {/* GST % – dropdown */}
+      <select
+        disabled={!canEdit}
+        style={S.select}
+        defaultValue={Number(c.gst_rate || 0)}
+        onChange={(e) => onUpdateCharge(c, { gst_rate: Number(e.target.value) })}
+      >
+        <option value={0}>0%</option>
+        <option value={5}>5%</option>
+        <option value={10}>10%</option>
+        <option value={12}>12%</option>
+        <option value={15}>15%</option>
+        <option value={18}>18%</option>
+        <option value={20}>20%</option>
+        <option value={28}>28%</option>
+      </select>
+
+      {/* ❌ remove */}
+      {canEdit && (
+        <button
+          title="Remove"
+          onClick={() => onDeleteCharge(c)}
+          style={{ ...S.btn, padding: 0, width: 36, height: 36, justifyContent: "center" }}
+        >
+          <XCircle size={16} />
+        </button>
+      )}
+
+      {/* Tax preview row */}
+      <div
+        style={{
+          gridColumn: "1 / -1",
+          display: "grid",
+          gridTemplateColumns: "1fr 110px 100px 36px",
+          alignItems: "center",
+          fontSize: 12,
+          color: "#374151",
+        }}
+      >
+        <div />
+        <div />
+        <div style={{ textAlign: "right" }}>Tax: ₹{taxPreview}</div>
+        <div />
       </div>
-    );
+    </div>
+  );
+})}
+{/* “Add Additional Charges” as blue text link */}
+{isGST && canEdit && (charges || []).length < 2 && (
+  <div
+    onClick={addNewCharge}
+    style={{ color: "#2563EB", fontWeight: 600, cursor: "pointer", margin: "6px 0" }}
+  >
+    + Add Additional Charges
+  </div>
+)}
+
+{/* REPLACE the whole inline add-charge form block below with this (keep the surrounding condition as-is) */}
+{isGST && canEdit && showAddCharge && (
+  <div style={{ margin: "8px 0" }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "1fr 110px 100px 36px",
+        gap: 6,
+        alignItems: "center",
+      }}
+    >
+      {/* Label */}
+      <input
+        placeholder="Enter charge (eg. Transport)"
+        style={S.input}
+        value={chargeForm.label}
+        onChange={(e) => upsertDraftCharge({ label: e.target.value })}
+      />
+
+      {/* Amount ₹ */}
+      <input
+        type="number"
+        placeholder="₹"
+        step="0.01"
+        style={S.input}
+        value={chargeForm.amount}
+        onChange={(e) => upsertDraftCharge({ amount: e.target.value })}
+      />
+
+      {/* % */}
+      <select
+        style={S.select}
+        value={Number(chargeForm.gst_rate || 0)}
+        onChange={(e) => upsertDraftCharge({ gst_rate: Number(e.target.value) })}
+      >
+        <option value={0}>0%</option>
+        <option value={5}>5%</option>
+        <option value={10}>10%</option>
+        <option value={12}>12%</option>
+        <option value={15}>15%</option>
+        <option value={18}>18%</option>
+        <option value={20}>20%</option>
+        <option value={28}>28%</option>
+      </select>
+
+      {/* Close the form */}
+      <button
+        title="Close"
+        onClick={() => setShowAddCharge(false)}
+        style={{ ...S.btn, padding: 0, width: 36, height: 36, justifyContent: "center" }}
+      >
+        <XCircle size={16} />
+      </button>
+    </div>
+
+    {/* tax preview row (right) */}
+    {Number(chargeForm.gst_rate) > 0 && chargeForm.amount !== "" && (
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "1fr 110px 100px 36px",
+          alignItems: "center",
+          fontSize: 12,
+          color: "#374151",
+          marginTop: 4,
+        }}
+      >
+        <div />
+        <div />
+        <div style={{ textAlign: "right" }}>
+          Tax: ₹{round2((Number(chargeForm.amount || 0) * Number(chargeForm.gst_rate || 0)) / 100)}
+        </div>
+        <div />
+      </div>
+    )}
+  </div>
+)}
+    {/* amounts section */}
+    <div style={{ marginTop: 6, borderTop: "1px solid #F3F4F6", paddingTop: 10 }}>
+      {/* Taxable */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr auto", marginBottom: 6 }}>
+        <div>Taxable Amount</div>
+        <div style={{ textAlign: "right", fontWeight: 700 }}>{INR(po?.taxable_total)}</div>
+      </div>
+
+      {/* GST rows */}
+      {isGST && (() => {
+        const intra = isIntraState();
+        const rate  = overallRate();       // total % on taxable
+        const totalTax = Number(po?.tax_total || 0);
+        if (totalTax <= 0) return null;
+
+        if (intra) {
+          const halfRate = round2(rate / 2);
+          const halfTax  = round2(totalTax / 2);
+          return (
+            <>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr auto", marginBottom: 6 }}>
+                <div>SGST@{halfRate}</div>
+                <div style={{ textAlign: "right" }}>{INR(halfTax)}</div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr auto", marginBottom: 6 }}>
+                <div>CGST@{halfRate}</div>
+                <div style={{ textAlign: "right" }}>{INR(round2(totalTax - halfTax))}</div>
+              </div>
+            </>
+          );
+        }
+        // inter-state → IGST full
+        return (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr auto", marginBottom: 6 }}>
+            <div>IGST@{rate}</div>
+            <div style={{ textAlign: "right" }}>{INR(totalTax)}</div>
+          </div>
+        );
+      })()}
+    </div>
+
+    {/* “Add Discount” toggle (bill-level) */}
+    {!showBillDiscount && (
+      <button onClick={() => setShowBillDiscount(true)} style={{ ...S.btn, width: "100%", marginTop: 6 }}>
+        + Add Discount
+      </button>
+    )}
+{showBillDiscount && (
+  <div style={{ display: "grid", gridTemplateColumns: "160px 100px 100px 30px", gap: 6, marginTop: 8, alignItems: "center" }}>
+    {/* Before/After Tax dropdown (left, medium size) */}
+    <select
+      disabled={!canEdit}
+      value={po?.bill_discount_scope || "AFTER_TAX"}
+      onChange={(e) => onHeaderChange({ bill_discount_scope: e.target.value })}
+      style={{ ...S.select, width: "100%" }}
+    >
+      <option value="BEFORE_TAX">Discount Before Tax</option>
+      <option value="AFTER_TAX">Discount After Tax</option>
+    </select>
+
+    {/* % input */}
+    <input
+      type="number"
+      disabled={!canEdit}
+      placeholder="%"
+      value={prettyNum(po?.bill_discount_type === "PERCENT" ? po?.bill_discount_value : 0)}
+      onChange={(e) => onHeaderChange({ bill_discount_type: "PERCENT", bill_discount_value: Number(e.target.value || 0) })}
+      style={{ ...S.input }}
+    />
+
+    {/* ₹ input */}
+    <input
+      type="number"
+      disabled={!canEdit}
+      placeholder="₹"
+      value={prettyNum(po?.bill_discount_type === "AMOUNT" ? po?.bill_discount_value : 0)}
+      onChange={(e) => onHeaderChange({ bill_discount_type: "AMOUNT", bill_discount_value: Number(e.target.value || 0) })}
+      style={{ ...S.input }}
+    />
+
+    {/* remove discount button */}
+    <button
+      style={{ ...S.btn, padding: 0, width: 30, height: 36, justifyContent: "center" }}
+      onClick={() => onHeaderChange({ bill_discount_type: "NONE", bill_discount_value: 0 })}
+    >
+      <XCircle size={14}/>
+    </button>
+  </div>
+)}
+
+    {/* round off */}
+    <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8 }}>
+      <input
+  type="checkbox"
+  disabled={!canEdit}
+  checked={!!po?.auto_round_off}
+  onChange={async (e) => {
+    const v = e.target.checked;
+    await onHeaderChange({ auto_round_off: v });
+    if (!v) {
+      // refresh from server so original total is restored
+      await refetchAll();
+    }
+  }}
+/>
+      <span style={S.small}>Auto Round Off</span>
+    </div>
+
+    {/* total */}
+    <div style={{ marginTop: 10, borderTop: "1px solid #F3F4F6", paddingTop: 10, display: "grid", gridTemplateColumns: "1fr auto", gap: 6 }}>
+      <div style={{ fontWeight: 800 }}>Total Amount</div>
+      <div style={{ textAlign: "right", fontWeight: 800, fontSize: 16 }}>{INR(po?.grand_total)}</div>
+    </div>
+  </div>
+);
+
+useEffect(() => {
+  setShowAddCharge(false);
+}, []);
+
 
     /* ------------ notes & terms block (collapsed links like screenshot) ------------ */
     const NotesTerms = (
