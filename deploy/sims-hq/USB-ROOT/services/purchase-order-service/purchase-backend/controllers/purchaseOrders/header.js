@@ -135,20 +135,57 @@ exports.list = async (req, res) => {
  * Return a single PO. Use ?include=lines,charges,attachments,tax to pull
  * nested rows on demand (avoids heavy responses by default).
  */
+// controllers/purchaseOrders/header.js
+
 exports.getOne = async (req, res) => {
-  const include = [];
-  const inc = (req.query.include || '').split(',').map(s => s.trim().toLowerCase());
+  const id = req.params.id;
 
-  if (inc.includes('lines')) include.push({ model: PurchaseOrderLine, as: 'lines' });
-  if (inc.includes('charges')) include.push({ model: PurchaseOrderCharge, as: 'charges' });
-  if (inc.includes('attachments')) include.push({ model: PurchaseOrderAttachment, as: 'attachments' });
-  if (inc.includes('tax') || inc.includes('tax_breakup')) {
-    include.push({ model: PurchaseOrderTaxBreakup, as: 'tax_breakup' });
-  }
+  // parse ?include=lines,charges,attachments,tax
+  const inc = String(req.query.include || '')
+    .split(',')
+    .map(s => s.trim().toLowerCase())
+    .filter(Boolean);
 
-  const po = await PurchaseOrder.findByPk(req.params.id, { include });
+  // always fetch header first
+  const po = await PurchaseOrder.findByPk(id);
   if (!po) return res.status(404).json({ message: 'PO not found' });
-  res.json(po);
+
+  // pull children only when requested (keeps default response light)
+  const [lines, charges, attachments, tax_breakup] = await Promise.all([
+    inc.includes('lines')
+      ? PurchaseOrderLine.findAll({
+          where: { po_id: id },
+          order: [['line_no', 'ASC']],
+        })
+      : null,
+    inc.includes('charges')
+      ? PurchaseOrderCharge.findAll({
+          where: { po_id: id },
+          order: [['sort_order', 'ASC']],
+        })
+      : null,
+    inc.includes('attachments')
+      ? PurchaseOrderAttachment.findAll({
+          where: { po_id: id },
+          order: [['id', 'ASC']],
+        })
+      : null,
+    (inc.includes('tax') || inc.includes('tax_breakup'))
+      ? PurchaseOrderTaxBreakup.findAll({
+          where: { po_id: id },
+          order: [['rate', 'ASC'], ['component', 'ASC']],
+        })
+      : null,
+  ]);
+
+  // normalize to { data: payload } so the frontend can do (res.data || res)
+  const payload = po.toJSON();
+  if (lines)       payload.lines = lines;
+  if (charges)     payload.charges = charges;
+  if (attachments) payload.attachments = attachments;
+  if (tax_breakup) payload.tax_breakup = tax_breakup;
+
+  res.json({ data: payload });
 };
 
 /**

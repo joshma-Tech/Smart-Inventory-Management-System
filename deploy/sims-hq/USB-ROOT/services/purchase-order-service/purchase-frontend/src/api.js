@@ -123,6 +123,16 @@ export const getSupplier = (id) => req(`/view/${id}`, { base: SUPPLIER_BASE });
 export const listProducts  = (params = {})       => req(`/products`, { base: PRODUCT_BASE, params });
 export const getProduct    = (id)                => req(`/products/${id}`, { base: PRODUCT_BASE });
 
+export const listVariants = (productId) =>
+  req(`/products/${productId}/variants`, { base: PRODUCT_BASE });
+
+export const mediaURL = (key) =>
+  `${PRODUCT_BASE}/media/${encodeURIComponent(key)}`;
+
+
+export const listUoms = (productId) =>
+  req(`/products/${productId}/uoms`, { base: PRODUCT_BASE });
+
 /* ========= Connectivity check ========= */
 export async function checkConnections() {
   const status = { purchase: false, product: false, supplier: false, poMediaPath: false };
