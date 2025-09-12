@@ -6,12 +6,15 @@
   addLine, updateLine, deleteLine,
   addCharge, updateCharge, deleteCharge,
   addAttachment, listProducts, listSuppliers, getSupplier, getProduct,
-  listVariants, listUoms, mediaURL, PRODUCT_BASE, SUPPLIER_BASE,exportPO
+  listVariants, listUoms, mediaURL, PRODUCT_BASE, SUPPLIER_BASE,exportPO , ensureApiRootReachable
 } from "../api.js";
+
+import { uploadPoFile, poMediaURL } from "../api.js";
   import {
     ArrowLeft, Save, CheckCircle2, XCircle, Settings, Upload,
     Plus, Search, Barcode, Trash2, Building2, User, Calendar as CalendarIcon
   } from "lucide-react";
+
 
 
 
@@ -68,6 +71,17 @@ const prettyNum = (v) => {
   return String(n).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
 };
 
+// --- line-level discount helpers ---
+const lineBase = (L) => Number(L.unit_price || 0) * Number(L.qty || 0);
+const lineAmtFromPct = (pct, L) =>
+  round2(lineBase(L) * clampPct(pct) / 100);
+const linePctFromAmt = (amt, L) => {
+  const base = lineBase(L);
+  return base ? round2(clampAmt(Number(amt||0), base) / base * 100) : 0;
+};
+
+
+
 // clamps for discount inputs
 const clampPct = (v) => Math.min(Math.max(Number(v || 0), 0), 100);
 const clampAmt = (v, max) => Math.min(Math.max(Number(v || 0), 0), Number(max || 0));
@@ -78,8 +92,24 @@ const toAmountFromPct = (pct, unit) =>
 
 const toPctFromAmount = (amt, unit) =>
   Number(unit) ? round2((clampAmt(amt, unit) / Number(unit)) * 100) : 0;
-
-
+// ===== Bill-level discount conversions =====
+// ===== Bill-level discount conversions (AFTER_TAX fixed) =====
+const billBaseAmount = (po, charges) => {
+  const scope = (po?.bill_discount_scope || "AFTER_TAX").toUpperCase();
+  const taxable = Number(po?.taxable_total || 0);
+  const tax     = Number(po?.tax_total || 0);
+  const chargesInclTax = (charges || []).reduce((sum, c) => {
+    const amt  = Number(c?.amount || 0);
+    const rate = Number(c?.gst_rate || 0);
+    return sum + amt + round2((amt * rate) / 100);
+  }, 0);
+  return scope === "BEFORE_TAX" ? taxable : taxable + tax + chargesInclTax;
+};
+const billAmountFromPct  = (pct, po, charges) => round2((billBaseAmount(po, charges) * clampPct(pct)) / 100);
+const billPctFromAmount  = (amt, po, charges) => {
+  const base = billBaseAmount(po, charges);
+  return base > 0 ? round2((clampAmt(amt, base) / base) * 100) : 0;
+};
 
 // make any of: absolute URL | /product/media/<key> | bare key → absolute URL
 const absImage = (src) => {
@@ -117,6 +147,8 @@ const absImage = (src) => {
     const navigate = useNavigate();
     const params = useParams();
 
+  
+
 
 
     /* ------------ state ------------ */
@@ -148,6 +180,12 @@ const absImage = (src) => {
     const [selectedVariantId, setSelectedVariantId] = useState(null);
     const [selectedUomId, setSelectedUomId] = useState(null);
     const [detailLoading, setDetailLoading] = useState(false);
+
+
+// show uploaded filenames/links in the UI
+const [poUploads, setPoUploads] = useState([]);
+const [transporterName, setTransporterName] = useState("");
+const [lrNumber, setLrNumber] = useState("");
 
     // --- UOM cache so we can render "PCS" next to QTY ---
 const uomCacheRef = useRef(new Map());
@@ -338,6 +376,10 @@ async function onAddItemWithOptions(productFull, variantId = null, sellUomId = n
     productFull?.thumbnail ||
     null;
 
+
+
+
+    
   // Prefer any UOMs we already fetched (for label cache)
   if (Array.isArray(productFull?.uoms)) rememberUoms(productFull.uoms);
 
@@ -380,6 +422,28 @@ async function onAddItemWithOptions(productFull, variantId = null, sellUomId = n
   await refetchAll();
 }
 
+async function onFilesPicked(files) {
+  if (!po?.id || !files?.length) return;
+  const poNum = po?.po_number_code || po?.local_purchase_po_number || `PO-${po?.id || ""}`;
+
+  const newItems = [];
+  for (const f of files) {
+    try {
+      const res = await uploadPoFile(poNum, f); // { ok, key, url }
+      if (res?.ok && res?.key) {
+        newItems.push({ name: f.name, key: res.key });
+       // also create a DB row for this file so it’s listed server-side
+      try {
+         await addAttachment(po.id, { attachment_url: res.url || poMediaURL(res.key) });
+       } catch {}
+      }
+    } catch (e) {
+      alert(`Upload failed for ${f.name}: ${e?.message || "error"}`);
+    }
+  }
+  if (newItems.length) setPoUploads(prev => [...prev, ...newItems]);
+}
+
 
     // right-panel UI toggles
     const [showAddCharge, setShowAddCharge] = useState(false);
@@ -392,9 +456,24 @@ async function onAddItemWithOptions(productFull, variantId = null, sellUomId = n
     // notes / terms
     const [showNotes, setShowNotes] = useState(false);
     const [showTerms, setShowTerms] = useState(false);
+      // logistics inline toggle + saving state
+const [showLogistics, setShowLogistics] = useState(false);
+const [savingLogistics, setSavingLogistics] = useState(false);
+const logisticsSaveTimer = useRef(null);
+
   // PO number input + auto-next toggle
   const [autoPoNext, setAutoPoNext] = useState(true);
   const [poNumberInput, setPoNumberInput] = useState("");
+
+
+// hydrate logistics from latest attachment (if backend returns it there)
+useEffect(() => {
+  const a = (attachments || []).slice().reverse().find(x => x?.transporter_name || x?.lr_number);
+  if (a) {
+    if (a.transporter_name && transporterName === "") setTransporterName(a.transporter_name);
+    if (a.lr_number && lrNumber === "") setLrNumber(a.lr_number);
+  }
+}, [attachments?.length]);
 
   // keep local input in sync when PO loads/refetches
   useEffect(() => {
@@ -800,6 +879,45 @@ setChargeForm({ label: "", amount: "", gst_rate: 0 });
     alert("Order confirmed.");
   };
 
+async function saveLogistics() {
+  if (!po?.id) return;
+  await addAttachment(po.id, {
+    transporter_name: transporterName || null,
+    lr_number: lrNumber || null,
+  });
+  setTransporterName("");
+  setLrNumber("");
+  await refetchAll();
+  alert("Logistics saved.");
+}
+// debounced auto-save (on change)
+function queueSaveLogistics(next) {
+  if (!po?.id) return;
+  setSavingLogistics(true);
+  clearTimeout(logisticsSaveTimer.current);
+  logisticsSaveTimer.current = setTimeout(async () => {
+    await addAttachment(po.id, {
+      transporter_name: (next?.transporterName ?? transporterName) || null,
+      lr_number: (next?.lrNumber ?? lrNumber) || null,
+    });
+    await refetchAll();
+    setSavingLogistics(false);
+  }, 400); // debounce typing
+}
+
+// immediate save (on blur)
+async function saveLogisticsImmediate() {
+  if (!po?.id) return;
+  setSavingLogistics(true);
+  clearTimeout(logisticsSaveTimer.current);
+  await addAttachment(po.id, {
+    transporter_name: transporterName || null,
+    lr_number: lrNumber || null,
+  });
+  await refetchAll();
+  setSavingLogistics(false);
+}
+
   const goBack = () => navigate('/purchase/orders');
 
     /* ------------ header strip (looks like screenshot) ------------ */
@@ -1078,10 +1196,10 @@ setChargeForm({ label: "", amount: "", gst_rate: 0 });
           style={{ ...S.input, width: "100%" }}
           placeholder="0"
           value={prettyNum(
-            L.discount_type === "PERCENT"
-              ? clampPct(L.discount_value)
-              : toPctFromAmount(L.discount_value, L.unit_price)
-          )}
+  L.discount_type === "PERCENT"
+    ? clampPct(L.discount_value)
+    : linePctFromAmt(Number(L.discount_value || 0) * Number(L.qty || 0), L)
+)}
           onChange={(e) => {
             const pct = clampPct(e.target.value);
             onUpdateLine(L.id, { discount_type: "PERCENT", discount_value: pct });
@@ -1100,14 +1218,16 @@ setChargeForm({ label: "", amount: "", gst_rate: 0 });
           style={{ ...S.input, width: "100%" }}
           placeholder="0"
           value={prettyNum(
-            L.discount_type === "AMOUNT"
-              ? clampAmt(L.discount_value, L.unit_price)
-              : toAmountFromPct(L.discount_value, L.unit_price)
-          )}
-          onChange={(e) => {
-            const amt = clampAmt(e.target.value, L.unit_price);
-            onUpdateLine(L.id, { discount_type: "AMOUNT", discount_value: amt });
-          }}
+  L.discount_type === "AMOUNT"
+    ? clampAmt(Number(L.discount_value || 0) * Number(L.qty || 0), lineBase(L)) // show line ₹
+    : lineAmtFromPct(L.discount_value, L)                                       // % → line ₹
+)}
+onChange={(e) => {
+  const amtLine = clampAmt(e.target.value, lineBase(L)); // user typed line ₹
+  const q = Math.max(1, Number(L.qty || 0));             // avoid /0
+  const perUnit = round2(amtLine / q);                   // convert to per-unit for storage
+  onUpdateLine(L.id, { discount_type: "AMOUNT", discount_value: perUnit });
+}}
         />
       </div>
     </div>
@@ -1515,54 +1635,96 @@ async function addNewCharge() {
     </div>
 
     {/* “Add Discount” toggle (bill-level) */}
-    {!showBillDiscount && (
-      <button onClick={() => setShowBillDiscount(true)} style={{ ...S.btn, width: "100%", marginTop: 6 }}>
-        + Add Discount
-      </button>
-    )}
+  {!showBillDiscount && canEdit && (
+  <div
+    onClick={() => setShowBillDiscount(true)}
+    style={{ color: "#2563EB", fontWeight: 600, cursor: "pointer", margin: "8px 0" }}
+  >
+    + Add Discount
+  </div>
+)}
+
 {showBillDiscount && (
-  <div style={{ display: "grid", gridTemplateColumns: "160px 100px 100px 30px", gap: 6, marginTop: 8, alignItems: "center" }}>
-    {/* Before/After Tax dropdown (left, medium size) */}
+  <div
+    style={{
+      display: "grid",
+      // left: dropdown | right: %  ₹  X
+      gridTemplateColumns: "1fr 90px 120px 36px",
+      gap: 8,
+      marginTop: 8,
+      alignItems: "center",
+    }}
+  >
+    {/* LEFT: scope dropdown */}
     <select
       disabled={!canEdit}
       value={po?.bill_discount_scope || "AFTER_TAX"}
       onChange={(e) => onHeaderChange({ bill_discount_scope: e.target.value })}
-      style={{ ...S.select, width: "100%" }}
+      style={{ ...S.select, height: 34 }}
+      title={`Base = ${
+        (po?.bill_discount_scope || "AFTER_TAX").toUpperCase() === "AFTER_TAX"
+          ? "Taxable + GST + Charges (incl. GST)"
+          : "Taxable only"
+      }`}
     >
       <option value="BEFORE_TAX">Discount Before Tax</option>
       <option value="AFTER_TAX">Discount After Tax</option>
     </select>
 
-    {/* % input */}
+    {/* RIGHT: % input */}
     <input
       type="number"
       disabled={!canEdit}
       placeholder="%"
-      value={prettyNum(po?.bill_discount_type === "PERCENT" ? po?.bill_discount_value : 0)}
-      onChange={(e) => onHeaderChange({ bill_discount_type: "PERCENT", bill_discount_value: Number(e.target.value || 0) })}
-      style={{ ...S.input }}
+      value={prettyNum(
+        po?.bill_discount_type === "PERCENT"
+          ? clampPct(po?.bill_discount_value)
+          : billPctFromAmount(po?.bill_discount_value || 0, po, charges)
+      )}
+      onChange={(e) => {
+        const pct = clampPct(e.target.value);
+        onHeaderChange({
+          bill_discount_type: "PERCENT",
+          bill_discount_value: pct,          // clamp to 0–100
+        });
+      }}
+      style={{ ...S.input, height: 34, padding: "6px 8px", textAlign: "right", justifySelf: "end" }}
     />
 
-    {/* ₹ input */}
+    {/* RIGHT: ₹ input */}
     <input
       type="number"
       disabled={!canEdit}
       placeholder="₹"
-      value={prettyNum(po?.bill_discount_type === "AMOUNT" ? po?.bill_discount_value : 0)}
-      onChange={(e) => onHeaderChange({ bill_discount_type: "AMOUNT", bill_discount_value: Number(e.target.value || 0) })}
-      style={{ ...S.input }}
+      value={prettyNum(
+        po?.bill_discount_type === "AMOUNT"
+          ? clampAmt(po?.bill_discount_value, billBaseAmount(po, charges))
+          : billAmountFromPct(po?.bill_discount_value || 0, po, charges)
+      )}
+      onChange={(e) => {
+        const base = billBaseAmount(po, charges);
+        const amt  = clampAmt(e.target.value, base);   // never exceed AFTER_TAX base
+        onHeaderChange({
+          bill_discount_type: "AMOUNT",
+          bill_discount_value: amt,
+        });
+      }}
+      style={{ ...S.input, height: 34, padding: "6px 8px", textAlign: "right", justifySelf: "end" }}
     />
 
-    {/* remove discount button */}
+    {/* RIGHT: close */}
     <button
-      style={{ ...S.btn, padding: 0, width: 30, height: 36, justifyContent: "center" }}
-      onClick={() => onHeaderChange({ bill_discount_type: "NONE", bill_discount_value: 0 })}
+      style={{ ...S.btn, padding: 0, width: 36, height: 34, justifyContent: "center" }}
+      onClick={() => {
+        onHeaderChange({ bill_discount_type: "NONE", bill_discount_value: 0 });
+        setShowBillDiscount(false);
+      }}
+      title="Remove discount"
     >
-      <XCircle size={14}/>
+      <XCircle size={16} />
     </button>
   </div>
 )}
-
     {/* round off */}
     <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8 }}>
       <input
@@ -1610,6 +1772,58 @@ useEffect(() => {
               <textarea id="__terms" placeholder="Add Terms & Conditions…" style={{ ...S.input, height: 80, resize: "vertical" }} />
             )}
           </div>
+{/* Logistics — collapsed like the Notes/T&C buttons */}
+<div style={{ marginTop: 10 }}>
+  {!showLogistics ? (
+    <button
+      style={S.btn}
+      disabled={!canEdit}
+      onClick={() => setShowLogistics(true)}
+    >
+      + Add Transportation Details
+    </button>
+  ) : (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 8, alignItems: "end" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <label style={S.small}>Transportation Name</label>
+        <input
+          disabled={!canEdit}
+          value={transporterName}
+          onChange={(e) => { setTransporterName(e.target.value); queueSaveLogistics({ transporterName: e.target.value }); }}
+          onBlur={saveLogisticsImmediate}
+          placeholder="Enter transporter / carrier name"
+          style={S.input}
+        />
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <label style={S.small}>LR Number</label>
+        <input
+          disabled={!canEdit}
+          value={lrNumber}
+          onChange={(e) => { setLrNumber(e.target.value); queueSaveLogistics({ lrNumber: e.target.value }); }}
+          onBlur={saveLogisticsImmediate}
+          placeholder="Enter LR / Lorry Receipt no."
+          style={S.input}
+        />
+      </div>
+
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <span style={{ ...S.small, minWidth: 80 }}>
+          {savingLogistics ? "Saving…" : "Saved"}
+        </span>
+        <button
+          style={S.btn}
+          onClick={() => setShowLogistics(false)}
+          title="Hide transportation details"
+        >
+          <XCircle size={16}/> Close
+        </button>
+      </div>
+    </div>
+  )}
+</div>
+
 
           {(showNotes || showTerms) && (
             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
@@ -1709,10 +1923,53 @@ useEffect(() => {
             {LinesTable}
           </div>
 
-          {/* row 2, left: notes/terms */}
-          <div>
-            {NotesTerms}
-          </div>
+          {/* row 2, left: notes/terms + attachments */}
+<div style={{ display: "grid", gap: 12 }}>
+  {NotesTerms}
+
+  {/* Attachments (multiple) – LEFT BOTTOM */}
+  <div style={S.card}>
+    <div style={S.cardHead}>
+      <Upload size={16}/> <strong>Attachments</strong>
+    </div>
+
+    <div style={{ ...S.cardBody, display: "grid", gap: 8 }}>
+      <input
+        type="file"
+        multiple
+        disabled={!canEdit}
+        onChange={(e) => onFilesPicked(Array.from(e.target.files || []))}
+      />
+
+      {poUploads.length > 0 ? (
+        <div style={{ display: "grid", gap: 6 }}>
+          {poUploads.map((u, i) => (
+            <div
+              key={`${u.key}-${i}`}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                border: "1px solid #E6E9EE",
+                borderRadius: 8,
+                padding: "8px 10px"
+              }}
+            >
+              <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "70%" }}>
+                {u.name || u.key}
+              </div>
+              <a href={poMediaURL(u.key)} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>
+                View
+              </a>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div style={S.small}>No files yet. You can add multiple files.</div>
+      )}
+    </div>
+  </div>
+</div>
 
           {/* row 2, right: totals card */}
           <div>

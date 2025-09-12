@@ -132,7 +132,6 @@ export const mediaURL = (key) =>
 
 export const listUoms = (productId) =>
   req(`/products/${productId}/uoms`, { base: PRODUCT_BASE });
-
 /* ========= Connectivity check ========= */
 export async function checkConnections() {
   const status = { purchase: false, product: false, supplier: false, poMediaPath: false };

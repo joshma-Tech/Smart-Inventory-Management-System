@@ -1,7 +1,10 @@
 // src/pages/PurchaseOrdersList.jsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, CalendarRange, Filter, PlusCircle, ClipboardList } from 'lucide-react';
+ import {
+   Search, CalendarRange, Filter, PlusCircle, ClipboardList,
+   MoreVertical, Pencil, CheckCircle2, XCircle, FileDown, Copy, Trash2
+ } from 'lucide-react';
 import { PURCHASE_BASE, listPOs, confirmPO, cancelPO, deletePO } from '../api.js';
 
 const DATE_PRESETS = [
@@ -22,6 +25,9 @@ export default function PurchaseOrdersList() {
   const navigate = useNavigate();
   const ABS_BASE = '/purchase/orders';
 
+
+
+
   // filters
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -35,6 +41,7 @@ export default function PurchaseOrdersList() {
 
   // table
   const [rows, setRows] = useState([]);
+  const [menuFor, setMenuFor] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [page, setPage] = useState(1);
@@ -84,6 +91,34 @@ export default function PurchaseOrdersList() {
     setCustomFrom(from || ''); setCustomTo(to || '');
     setCustomOpen(true);
   };
+function StatusBadge({ value }) {
+  const s = String(value || '').toLowerCase();
+  const map = {
+    draft:     { bg: '#FFF7E6', text: '#D97706' }, // yellow
+    confirmed: { bg: '#ECFDF5', text: '#047857' }, // green
+    cancelled: { bg: '#FEF2F2', text: '#B91C1C' }, // red
+  };
+  const { bg, text } = map[s] || { bg: '#EEF2FF', text: '#4F46E5' };
+
+  return (
+    <span
+      style={{
+        display: 'inline-block',
+        padding: '6px 10px',
+        borderRadius: 10,
+        fontWeight: 700,
+        lineHeight: 1,
+        background: bg,
+        color: text,
+      }}
+    >
+      {s.charAt(0).toUpperCase() + s.slice(1)}
+    </span>
+  );
+}
+
+
+
 
   useEffect(() => {
     if (preset !== 'custom') {
@@ -98,12 +133,19 @@ export default function PurchaseOrdersList() {
   }, [preset]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { fetchList(); }, [fetchList, page]);
+   useEffect(() => {
+   const close = () => setMenuFor(null);
+   window.addEventListener('click', close);
+   window.addEventListener('scroll', close, true);
+   return () => { window.removeEventListener('click', close); window.removeEventListener('scroll', close, true); };
+ }, []);
   useEffect(() => { if (searchOpen) setTimeout(() => searchInputRef.current?.focus(), 40); }, [searchOpen]);
 
   const handlePresetClick = (key) => setPreset(key);
   const openCreateGST = () => navigate(`${ABS_BASE}/new/gst`);
   const openCreateLocal = () => navigate(`${ABS_BASE}/new/local`);
   const openEdit = (po) => navigate(`${ABS_BASE}/${po.id}`);
+  const handleDuplicate = (po) => navigate(`${ABS_BASE}/${po.id}?duplicate=1`);
   const handleExport = (po) => { const base = typeof PURCHASE_BASE === 'string' ? PURCHASE_BASE : '/api/purchase'; window.open(`${base}/${po.id}/export`, '_blank'); };
 
   async function handleConfirm(po) { if (!confirm(`Confirm purchase order ${po.id}?`)) return;
@@ -137,9 +179,36 @@ export default function PurchaseOrdersList() {
     tableCard: { border: '1px solid #E6E9EE', borderRadius: 8, overflow: 'hidden', background: '#fff' },
     tableWrap: { overflowX: 'auto' },
     table: { width: '100%', borderCollapse: 'separate', borderSpacing: 0, minWidth: 900 },
-    thead: { background: '#F3F4F6' },
-    th: { padding: '12px 16px', textAlign: 'left', borderBottom: '1px solid #E6E9EE', fontWeight: 700, color: '#111827' },
-    td: { padding: '12px 16px', borderBottom: '1px solid #F3F4F6' },
+    
+    
+       thead: { background: '#F3F4F6' },
+    th: {
+      padding: '12px 16px',
+      textAlign: 'left',
+      borderBottom: '1px solid #D7DEE8',         // darker
+      borderRight: '1px solid #D7DEE8',          // vertical lines in header
+      fontWeight: 700, color: '#111827'
+    },
+    td: {
+      padding: '12px 16px',
+      borderBottom: '1px solid #D7DEE8',
+      borderRight: '1px solid #D7DEE8'           // vertical lines in body
+    },
+    actionCell: { position: 'relative', padding: '0 10px', textAlign: 'right' },
+    dotBtn: {
+      width: 28, height: 28,                     // smaller button
+      borderRadius: 8, border: '1px solid #E1E6EF',
+      background: '#fff', cursor: 'pointer',
+      display: 'inline-flex', alignItems: 'center', justifyContent: 'center'
+    },
+    
+    menu: {
+      position: 'absolute', right: 16, top: 42, zIndex: 10,
+      width: 200, background: '#fff', border: '1px solid #E6E9EE', borderRadius: 10,
+      boxShadow: '0 10px 30px rgba(2,6,23,0.12)', padding: 6
+    },
+    menuItem: { display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '10px 10px', borderRadius: 8, border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left' },
+    menuDanger: { color: '#b91c1c' },
 
     emptyWrapper: { padding: '3.5rem', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 },
     emptyIconBox: { width: 64, height: 64, borderRadius: 10, background: '#FBFBFD', border: '1px solid #EEF2F7', display: 'flex', alignItems: 'center', justifyContent: 'center' },
@@ -246,9 +315,9 @@ export default function PurchaseOrdersList() {
                 <th style={{ ...S.th, width: 240, borderRight: '1px solid #E6E9EE' }}>Purchase Order Number</th>
                 <th style={{ ...S.th, minWidth: 220, borderRight: '1px solid #E6E9EE' }}>Party Name</th>
                 <th style={{ ...S.th, width: 160, borderRight: '1px solid #E6E9EE' }}>Valid Till</th>
-                <th style={{ ...S.th, width: 140, textAlign: 'right', borderRight: '1px solid #E6E9EE' }}>Amount</th>
-                <th style={{ ...S.th, width: 120, borderRight: '1px solid #E6E9EE' }}>Status</th>
-                <th style={{ ...S.th, width: 220, textAlign: 'right' }}>Actions</th>
+                 <th style={{ ...S.th, width: 120, textAlign: 'right' }}>Amount</th>
+                <th style={{ ...S.th, width: 120 }}>Status</th>
+                <th style={{ ...S.th, width: 64, textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -295,16 +364,49 @@ export default function PurchaseOrdersList() {
                       <td style={S.td}>{po.supplier_name || '—'}</td>
                       <td style={S.td}>{formatDate(po.valid_till)}</td>
                       <td style={{ ...S.td, textAlign: 'right' }}>{formatINR(po.grand_total)}</td>
-                      <td style={S.td}>{po.status}</td>
-                      <td style={{ ...S.td, textAlign: 'right' }}>
-                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                          <button onClick={() => openEdit(po)} style={S.pagerBtn}>View / Edit</button>
-                          <button onClick={() => handleConfirm(po)} disabled={!canConfirm} style={{ ...S.pagerBtn, opacity: canConfirm ? 1 : 0.5 }}>Confirm</button>
-                          <button onClick={() => handleCancel(po)} style={S.pagerBtn}>Cancel</button>
-                          <button onClick={() => handleExport(po)} style={S.pagerBtn}>Export</button>
-                          <button onClick={() => handleDelete(po)} disabled={!isDraft} style={{ ...S.pagerBtn, borderColor: '#fca5a5', color: '#b91c1c' }}>Delete</button>
-                        </div>
-                      </td>
+                      <td style={S.td}><StatusBadge value={po.status} /></td>
+                      <td style={{ ...S.actionCell }}>
+   <button
+     type="button"
+     style={S.dotBtn}
+     onClick={(e) => { e.stopPropagation(); setMenuFor(menuFor === po.id ? null : po.id); }}
+     aria-label="Actions"
+   >
+     <MoreVertical size={18} color="#6B7280" />
+   </button>
+
+   {menuFor === po.id && (
+     <div style={S.menu} onClick={(e) => e.stopPropagation()}>
+       <button style={S.menuItem} onClick={() => openEdit(po)}>
+         <Pencil size={16} /> Edit
+       </button>
+       <button
+         style={{ ...S.menuItem, opacity: canConfirm ? 1 : 0.5, cursor: canConfirm ? 'pointer' : 'not-allowed' }}
+         onClick={() => canConfirm && handleConfirm(po)}
+         disabled={!canConfirm}
+       >
+         <CheckCircle2 size={16} /> Confirm
+       </button>
+       <button style={S.menuItem} onClick={() => handleCancel(po)}>
+         <XCircle size={16} /> Cancel
+       </button>
+       <button style={S.menuItem} onClick={() => handleExport(po)}>
+         <FileDown size={16} /> Export
+       </button>
+       <button style={S.menuItem} onClick={() => handleDuplicate(po)}>
+         <Copy size={16} /> Duplicate
+       </button>
+       <div style={{ height: 6 }} />
+       <button
+         style={{ ...S.menuItem, ...S.menuDanger }}
+         onClick={() => handleDelete(po)}
+         disabled={!isDraft}
+       >
+         <Trash2 size={16} /> Delete
+       </button>
+     </div>
+   )}
+ </td>
                     </tr>
                   );
                 })
