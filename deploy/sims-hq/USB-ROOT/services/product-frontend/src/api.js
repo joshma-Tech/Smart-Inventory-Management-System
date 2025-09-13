@@ -1,20 +1,27 @@
-const proto = window.location.protocol;      // "http:" or "https:"
-const host  = window.location.hostname;      // localhost or LAN IP
+// src/api.js
 
-// Direct to API Gateway (no nginx /api prefix)
-const API_BASE   = `${proto}//${host}:40001/product`;
-const MEDIA_BASE = `${proto}//${host}:40001/product/media`;
-const SUPPLIER_BASE = `${proto}//${host}:40001/supplier`; // Add the Supplier API base
+/* =======================
+   BASES
+   ======================= */
+const proto = window.location.protocol;          // "http:" or "https:"
+const host  = window.location.hostname;          // "localhost" or LAN IP
 
-// Core request helper (same pattern you use elsewhere)
-// Core request helper (same pattern you use elsewhere)
+// Always talk to the API Gateway
+const API_BASE       = `${proto}//${host}:40001/product`;
+const SUPPLIER_BASE  = `${proto}//${host}:40001/supplier`;
+const MEDIA_BASE     = `${proto}//${host}:40001/product/media`;
+
+/* =======================
+   CORE REQUEST
+   ======================= */
 async function req(path, opts = {}) {
-  const base = opts.base || API_BASE;              // 👈 use override if given
-  const { base: _drop, ...rest } = opts;           // remove base from fetch opts
-  const hasBody = rest.body !== undefined && !(rest.body instanceof FormData);
+  const base = opts.base || API_BASE;
+  const { base: _drop, ...rest } = opts;
+  const hasBody =
+    rest.body !== undefined && !(rest.body instanceof FormData);
 
   const res = await fetch(`${base}${path}`, {
-    credentials: 'include',                        // Send JWT cookie
+    credentials: 'include', // send JWT cookie
     headers: {
       ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
       ...(rest.headers || {}),
@@ -22,13 +29,20 @@ async function req(path, opts = {}) {
     ...rest,
   });
 
+  // Handle auth/permission errors with a friendly event + throw
   if (res.status === 403) {
     let payload = null;
     try { payload = await res.json(); } catch {}
-    const msg = (payload && (payload.error || payload.message)) || 'Access denied';
-    const missingFromMsg = /missing '([^']+)'/i.exec(String(msg || ''))?.[1] || null;
+    const msg =
+      (payload && (payload.error || payload.message)) || 'Access denied';
+    const missingFromMsg =
+      /missing '([^']+)'/i.exec(String(msg || ''))?.[1] || null;
     const missing = payload?.missing || missingFromMsg;
-    try { window.dispatchEvent(new CustomEvent('app:forbidden', { detail: { message: msg, missing } })); } catch {}
+    try {
+      window.dispatchEvent(new CustomEvent('app:forbidden', {
+        detail: { message: msg, missing },
+      }));
+    } catch {}
     const err = new Error(msg);
     err.code = 'FORBIDDEN';
     if (missing) err.missing = missing;
@@ -43,7 +57,10 @@ async function req(path, opts = {}) {
   const ct = res.headers.get('content-type') || '';
   return ct.includes('application/json') ? res.json() : null;
 }
-// ===== SUPPLIERS (via /supplier on the gateway) =====
+
+/* =======================
+   SUPPLIERS (gateway:/supplier)
+   ======================= */
 export const listSuppliers = (params = {}) =>
   req(`/list?${new URLSearchParams(params).toString()}`, { base: SUPPLIER_BASE });
 
@@ -59,9 +76,11 @@ export const updateSupplier = (id, data) =>
 export const deleteSupplier = (id) =>
   req(`/delete/${id}`, { method: 'DELETE', base: SUPPLIER_BASE });
 
-// ===== PRODUCT ↔ SUPPLIER LINKS (via /product on the gateway) =====
+/* =======================
+   PRODUCT ↔ SUPPLIER LINKS (gateway:/product)
+   ======================= */
 export const getProductSuppliers = (productId) =>
-  req(`/products/${productId}/suppliers`); // uses API_BASE (/product)
+  req(`/products/${productId}/suppliers`);
 
 export const linkProductSupplier = (productId, payload) =>
   req(`/products/${productId}/suppliers`, {
@@ -70,12 +89,17 @@ export const linkProductSupplier = (productId, payload) =>
   });
 
 export const setPrimarySupplier = (productId, supplierId) =>
-  req(`/products/${productId}/suppliers/${supplierId}/primary`, { method: 'POST' });
+  req(`/products/${productId}/suppliers/${supplierId}/primary`, {
+    method: 'POST',
+  });
 
 export const unlinkProductSupplier = (productId, supplierId) =>
-  req(`/products/${productId}/suppliers/${supplierId}`, { method: 'DELETE' });
+  req(`/products/${productId}/suppliers/${supplierId}`, {
+    method: 'DELETE',
+  });
+
 /* =======================
-   PRODUCTS
+   PRODUCTS (gateway:/product)
    ======================= */
 export const listProducts = (params = {}) =>
   req(`/products?${new URLSearchParams(params).toString()}`);
@@ -103,7 +127,6 @@ export const listVariants = (productId) =>
 
 export const createVariant = (payload) =>
   req(`/variants`, { method: 'POST', body: JSON.stringify(payload) });
-// payload expects: { product_id, colour, image_url, description?, dimensions? }
 
 export const updateVariant = (variantId, data) =>
   req(`/variants/${variantId}`, { method: 'PUT', body: JSON.stringify(data) });
@@ -113,9 +136,9 @@ export const toggleVariant = (variantId, is_active) =>
     method: 'PUT',
     body: JSON.stringify({ is_active }),
   });
+
 export const deleteVariant = (variantId) =>
   req(`/variants/${variantId}`, { method: 'DELETE' });
-
 
 /* =======================
    UOMs
@@ -141,7 +164,7 @@ export const updatePricebook = (productId, data) =>
 export const listHSN = (q) =>
   req(`/hsn-gst${q ? `?${new URLSearchParams({ q }).toString()}` : ''}`);
 
-export const getHSN  = (hsn) =>
+export const getHSN = (hsn) =>
   req(`/hsn-gst/${encodeURIComponent(hsn)}`);
 
 export const createHSN = (data) =>
@@ -150,16 +173,29 @@ export const createHSN = (data) =>
 export const updateHSN = (hsn, data) =>
   req(`/hsn-gst/${encodeURIComponent(hsn)}`, { method: 'PUT', body: JSON.stringify(data) });
 
-// NEW: delete a specific schedule row (needs effective_from)
 export const deleteHSNSchedule = (hsn, effective_from) =>
-  req(`/hsn-gst/${encodeURIComponent(hsn)}?${new URLSearchParams({ effective_from }).toString()}`, {
-    method: 'DELETE'
-  });
-
-
+  req(
+    `/hsn-gst/${encodeURIComponent(hsn)}?${new URLSearchParams({ effective_from }).toString()}`,
+    { method: 'DELETE' }
+  );
 
 /* =======================
-   MEDIA (via API Gateway)
+   CATALOGS (names)
+   ======================= */
+export const listCategories  = () => req(`/categories`);
+export const listDepartments = () => req(`/departments`);
+
+/* =======================
+   COLORS
+   ======================= */
+export const listColors = (params = {}) =>
+  req(`/colors${Object.keys(params).length ? `?${new URLSearchParams(params).toString()}` : ''}`);
+
+export const createColor = (data) =>
+  req(`/colors`, { method: 'POST', body: JSON.stringify(data) });
+
+/* =======================
+   MEDIA
    ======================= */
 export async function uploadImage(file) {
   const fd = new FormData();
@@ -174,11 +210,15 @@ export async function uploadImage(file) {
   if (res.status === 403) {
     let payload = null;
     try { payload = await res.json(); } catch {}
-    const msg = (payload && (payload.error || payload.message)) || 'Access denied';
-    const missingFromMsg = /missing '([^']+)'/i.exec(String(msg || ''))?.[1] || null;
+    const msg =
+      (payload && (payload.error || payload.message)) || 'Access denied';
+    const missingFromMsg =
+      /missing '([^']+)'/i.exec(String(msg || ''))?.[1] || null;
     const missing = payload?.missing || missingFromMsg;
     try {
-      window.dispatchEvent(new CustomEvent('app:forbidden', { detail: { message: msg, missing } }));
+      window.dispatchEvent(new CustomEvent('app:forbidden', {
+        detail: { message: msg, missing },
+      }));
     } catch {}
     const err = new Error(msg);
     err.code = 'FORBIDDEN';
@@ -190,21 +230,11 @@ export async function uploadImage(file) {
     const text = await res.text().catch(() => '');
     throw new Error(text || `Upload failed: ${res.status}`);
   }
+
   return res.json(); // { ok, key, url }
 }
 
-// api.js
 export function mediaURL(key) {
-  const proto = window.location.protocol;
-  const host  = window.location.hostname;
-  const MEDIA_BASE = `${proto}//${host}:40001/product/media`;
-  // IMPORTANT: encodeURI keeps path slashes intact
+  // encodeURI keeps slashes in keys intact
   return `${MEDIA_BASE}/${encodeURI(key)}`;
 }
-
-/* =======================
-   COLORS
-   ======================= */
-export const listColors = () => req(`/colors`);
-export const createColor = (data) =>
-    req(`/colors`, { method: 'POST', body: JSON.stringify(data) });

@@ -8,6 +8,8 @@ const {
   HsnGstMap,
   ProductSupplierLink,
   Sequelize,
+  Category,        // 👈 add
+  Department,      // 👈 add
 } = require('../models');
 
 const { Op } = Sequelize;
@@ -78,8 +80,28 @@ exports.list = async (req, res) => {
     if (category_id) where.category_id = category_id;
     if (department_id) where.department_id = department_id;
 
-    const rows = await Product.findAll({ where, order: [['id', 'DESC']] });
-    res.json({ ok: true, data: rows });
+    const rows = await Product.findAll({
+      where,
+      order: [['id', 'DESC']],
+      include: [
+        { model: Category, as: 'category', attributes: ['id', 'name'] },
+        { model: Department, as: 'department', attributes: ['id', 'name'] },
+      ],
+    });
+
+    const data = rows.map(r => {
+      const j = r.toJSON();
+      return {
+        ...j,
+        // helpful for UIs that prefer names
+        category_name: j.category?.name ?? null,
+        department_name: j.department?.name ?? null,
+        // if you want array form on the list too:
+        department_names: j.department?.name ? [j.department.name] : [],
+      };
+    });
+
+    res.json({ ok: true, data });
   } catch (e) {
     console.error('products.list error:', e);
     sendError(res, 500, 'Failed to list products');
@@ -91,7 +113,12 @@ exports.get = async (req, res) => {
     const id = parseInt(req.params.id, 10);
     if (!Number.isInteger(id)) return sendError(res, 400, 'Invalid id');
 
-    const prod = await Product.findByPk(id);
+    const prod = await Product.findByPk(id, {
+      include: [
+        { model: Category, as: 'category', attributes: ['id', 'name'] },
+        { model: Department, as: 'department', attributes: ['id', 'name'] },
+      ],
+    });
     if (!prod) return sendError(res, 404, 'Product not found');
 
     const [variants, uoms, suppliers] = await Promise.all([
@@ -104,9 +131,21 @@ exports.get = async (req, res) => {
       }),
     ]);
 
-    const prices = []; // Pricebook temporarily disabled
+    const base = prod.toJSON();
+    const data = {
+      ...base,
+      category_name: base.category?.name ?? null,
+      department_name: base.department?.name ?? null,
+      // keep an array flavor too, which your UI knows to read:
+      department_names: base.department?.name ? [base.department.name] : [],
 
-    res.json({ ok: true, data: { ...prod.toJSON(), variants, uoms, pricebook: prices, suppliers } });
+      variants,
+      uoms,
+      pricebook: [],   // unchanged in your code
+      suppliers,
+    };
+
+    res.json({ ok: true, data });
   } catch (e) {
     console.error('products.get error:', e);
     sendError(res, 500, 'Failed to fetch product');
@@ -129,16 +168,16 @@ exports.create = async (req, res) => {
     } = req.body || {};
 
     // normalize potential empty-string ids coming from the UI
-    const depId   = normFk(department_id);
-    const catId   = normFk(category_id);
+    const depId = normFk(department_id);
+    const catId = normFk(category_id);
     const brandId = normFk(brand_id);
 
     if (!name) return sendError(res, 400, 'name is required');
     if (!isSixDigitHSN(String(hsn_code || ''))) return sendError(res, 400, 'hsn_code must be 6 digits');
 
     // enforce NOT NULL foreign keys (step-1 selections)
-    if (depId == null)   return sendError(res, 400, 'department_id is required');
-    if (catId == null)   return sendError(res, 400, 'category_id is required');
+    if (depId == null) return sendError(res, 400, 'department_id is required');
+    if (catId == null) return sendError(res, 400, 'category_id is required');
     if (brandId == null) return sendError(res, 400, 'brand_id is required');
 
     // soft duplicate check (name+brand+category) → 409
@@ -158,8 +197,8 @@ exports.create = async (req, res) => {
           shortcut_code: shortcut_code || null,
 
           department_id: depId,
-          category_id:  catId,
-          brand_id:     brandId,
+          category_id: catId,
+          brand_id: brandId,
 
           hsn_code: String(hsn_code),
           gst_rate,
@@ -194,14 +233,14 @@ exports.update = async (req, res) => {
     const payload = { ...req.body };
 
     // don't allow empty/whitespace to wipe fields on update
-if (typeof payload.barcode === 'string') {
-  payload.barcode = payload.barcode.trim();
-  if (payload.barcode === '') delete payload.barcode; // keep existing barcode
-}
-if (typeof payload.shortcut_code === 'string') {
-  payload.shortcut_code = payload.shortcut_code.trim();
-  if (payload.shortcut_code === '') payload.shortcut_code = null;
-}
+    if (typeof payload.barcode === 'string') {
+      payload.barcode = payload.barcode.trim();
+      if (payload.barcode === '') delete payload.barcode; // keep existing barcode
+    }
+    if (typeof payload.shortcut_code === 'string') {
+      payload.shortcut_code = payload.shortcut_code.trim();
+      if (payload.shortcut_code === '') payload.shortcut_code = null;
+    }
 
     // if HSN changes, validate + refresh GST
     if (Object.prototype.hasOwnProperty.call(payload, 'hsn_code')) {
@@ -281,7 +320,7 @@ exports.setSuppliers = async (req, res) => {
     await t.commit();
     res.json({ ok: true, saved: supplier_ids.length, primary_id: primary_id || null });
   } catch (e) {
-    try { await t.rollback(); } catch (_) {}
+    try { await t.rollback(); } catch (_) { }
     console.error('products.setSuppliers error:', e);
     sendError(res, 500, 'Failed to set suppliers');
   }
