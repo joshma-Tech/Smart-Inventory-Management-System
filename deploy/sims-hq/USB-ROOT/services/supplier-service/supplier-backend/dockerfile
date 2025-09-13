@@ -1,25 +1,25 @@
-# Dockerfile
+# services/supplier-service/supplier-backend/Dockerfile
+FROM node:20
 
-FROM node:20-alpine
-
-# Set working directory inside container
+# App dir
 WORKDIR /app
 
-# Copy dependency files
+# Install deps (devDeps too so sequelize-cli is available)
 COPY package*.json ./
-
-# Install app dependencies
 RUN npm install
 
-# Copy the rest of the app
+# Copy source
 COPY . .
 
-# Make entrypoint script executable
-RUN chmod +x docker-entrypoint.sh
+# Entrypoint: normalize line-endings + make executable
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends dos2unix \
+ && rm -rf /var/lib/apt/lists/* \
+ && dos2unix /app/docker-entrypoint.sh \
+ && chmod +x /app/docker-entrypoint.sh
 
-# Expose the port defined in .env (3220)
+# Expose service port
 EXPOSE 3220
 
-# Use custom entrypoint script
-ENTRYPOINT ["./docker-entrypoint.sh"]
-CMD ["node","server.js"]
+# Start via entrypoint (wait/migrate → start server)
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
