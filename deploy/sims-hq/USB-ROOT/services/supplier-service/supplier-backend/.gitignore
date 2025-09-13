@@ -23,6 +23,3 @@ config/config.json
 
 # Test coverage
 coverage/
-
-# Docker
-docker-entrypoint.sh

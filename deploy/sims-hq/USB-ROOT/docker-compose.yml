@@ -7,7 +7,6 @@ services:
     container_name: supplier-backend
     build:
       context: ./services/supplier-service/supplier-backend
-      dockerfile: Dockerfile
     ports:
       - "3220:3220"  # Match .env SUPPLIER_PORT and EXPOSE in Dockerfile
     restart: unless-stopped

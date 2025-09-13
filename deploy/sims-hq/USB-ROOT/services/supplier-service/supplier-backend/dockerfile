@@ -22,3 +22,4 @@ EXPOSE 3220
 
 # Use custom entrypoint script
 ENTRYPOINT ["./docker-entrypoint.sh"]
+CMD ["node","server.js"]
