@@ -9,14 +9,14 @@ export default defineConfig({
     federation({
       name: 'user_app',
       filename: 'remoteEntry.js',
-      exposes: { './UsersPage': './src/remote/users.remote.jsx',
-      './DesignationsPage': './src/remote/designations.remote.jsx', 
-     './PermissionsPage': './src/remote/permissions.remote.jsx',
-    },
+      exposes: {
+        './UsersPage': './src/remote/users.remote.jsx',
+        './DesignationsPage': './src/remote/designations.remote.jsx',
+        './PermissionsPage': './src/remote/permissions.remote.jsx',
+      },
       shared: {
         react: { singleton: true, requiredVersion: false },
         'react-dom': { singleton: true, requiredVersion: false },
-        // do NOT share 'react-router-dom'
       },
     }),
   ],
@@ -24,7 +24,19 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
-    // (optional for local dev only) if you prefer using /api while running dev:
-    // proxy: { '/api': { target: 'http://localhost:40001/usermanagement', changeOrigin: true, rewrite: p => p.replace(/^\/api/, '') } }
+    cors: true,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET,OPTIONS',
+      'Access-Control-Allow-Headers': 'Origin, Content-Type, Accept',
+    },
+  },
+  preview: {
+    port: 5173,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET,OPTIONS',
+      'Access-Control-Allow-Headers': 'Origin, Content-Type, Accept',
+    },
   },
 });

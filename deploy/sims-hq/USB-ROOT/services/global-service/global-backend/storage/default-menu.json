@@ -45,6 +45,11 @@
       "label": "Purchase Orders",
       "route": "/purchase/orders",
       "permissions": ["purchase_orders.view"]
+    },
+    {
+      "label": "Goods Receiving",
+      "route": "/grn",
+      "permissions": ["grn.view"]
     }
   ]
 }

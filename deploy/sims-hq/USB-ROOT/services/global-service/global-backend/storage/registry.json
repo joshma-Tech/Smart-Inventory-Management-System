@@ -47,9 +47,6 @@
       "path": "/purchase/orders",
       "component": "PurchaseOrdersPage",
       "permissions": ["purchase_orders.view"]
-    }
+    },  { "path": "/grn", "component": "GrnPage","permissions": ["grn.view"] } 
   ]
-}
-
-
-]
+}]

@@ -12,6 +12,7 @@ export const PURCHASE_MEDIA_BASE = `${API_ROOT}/purchase/media`;  // upload endp
 export const PURCHASE_MEDIA_PO   = `${API_ROOT}/purchase/media-po`; // GET streams
 export const PRODUCT_BASE        = `${API_ROOT}/product`;
 export const SUPPLIER_BASE       = `${API_ROOT}/supplier`;
+export const GRN_BASE = `${API_ROOT}/purchase/grn`;
 
 // Quick connectivity check to the gateway's purchase route
 export const pingPurchase = () =>
@@ -144,3 +145,45 @@ export async function checkConnections() {
   } catch {}
   return status;
 }
+
+/* ========= GRN ========= */
+
+/* ---- Dashboard / Worklist ---- */
+export const getGrnMetrics = (params = {}) =>
+  req(`/dashboard/metrics`, { base: GRN_BASE, params });
+
+export const getGrnList = (params = {}, opt) => {
+  const isAbortSignal =
+    opt && typeof opt === 'object' && ('aborted' in opt) && typeof opt.addEventListener === 'function';
+  const options = isAbortSignal ? { signal: opt } : (opt || {});
+  return req(`/dashboard/list`, { base: GRN_BASE, params, ...options });
+};
+
+/* ---- Export ---- */
+export const exportGrn = (id) =>
+  req(`/export/${id}`, { base: GRN_BASE });
+
+/* ---- Header ---- */
+export const grnStart        = (body)     => req(`/start`, { base: GRN_BASE, method: 'POST', body });
+export const getGrn          = (id)       => req(`/${id}`, { base: GRN_BASE });
+export const updateGrnHeader = (id, body) => req(`/${id}/header`, { base: GRN_BASE, method: 'PUT', body });
+export const grnAttach       = (id, body) => req(`/${id}/attach`, { base: GRN_BASE, method: 'POST', body });
+export const grnFinalize     = (id)       => req(`/${id}/finalize`, { base: GRN_BASE, method: 'POST', body: {} });
+export const grnCancel       = (id)       => req(`/${id}/cancel`, { base: GRN_BASE, method: 'POST', body: {} });
+
+/* ---- Lines (Box D) ---- */
+export const listGrnLines    = (id)                 => req(`/${id}/lines`, { base: GRN_BASE });
+export const addGrnLine      = (id, body)           => req(`/${id}/lines`, { base: GRN_BASE, method: 'POST', body });
+export const updateGrnLine   = (id, lineId, body)   => req(`/${id}/lines/${lineId}`, { base: GRN_BASE, method: 'PUT', body });
+export const deleteGrnLine   = (id, lineId)         => req(`/${id}/lines/${lineId}`, { base: GRN_BASE, method: 'DELETE' });
+
+/* ---- Receiving (quarantine stock) ---- */
+export const listReceiving      = (params = {})            => req(`/receiving`, { base: GRN_BASE, params });
+export const getReceiving       = (recId)                  => req(`/receiving/${recId}`, { base: GRN_BASE });
+export const updateReceiving    = (recId, body)            => req(`/receiving/${recId}`, { base: GRN_BASE, method: 'PUT', body });
+export const createFromGrn      = (grnId, body = {})       => req(`/${grnId}/receiving/create-from-grn`, { base: GRN_BASE, method: 'POST', body });
+
+export const blockReceiving     = (recId)                  => req(`/receiving/${recId}/block`, { base: GRN_BASE, method: 'POST', body: {} });
+export const unblockReceiving   = (recId)                  => req(`/receiving/${recId}/unblock`, { base: GRN_BASE, method: 'POST', body: {} });
+export const markReceivingDamaged = (recId, body = {})     => req(`/receiving/${recId}/mark-damaged`, { base: GRN_BASE, method: 'POST', body });
+export const moveReceiving      = (recId, body)            => req(`/receiving/${recId}/move`, { base: GRN_BASE, method: 'POST', body });

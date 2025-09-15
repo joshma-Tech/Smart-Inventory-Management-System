@@ -15,7 +15,7 @@ import './index.css';
 import ProductCatalogue from './pages/productCatalogue.jsx';
 import ProductRegister from './pages/productRegister.jsx';
 import HsnGst from './pages/hsnGst.jsx';
-
+import Grn from './pages/grn.jsx';
 // Supplier page: importing remote directly (no local wrapper)
 const Suppliers = lazy(() => import('supplier_app/SuppliersPage'));
 const PurchaseApp = lazy(() => import('purchase/App'));
@@ -99,13 +99,14 @@ export default function App() {
           <Route path="/products/register" element={<ProductRegister />} />
           <Route path="/hsn" element={<HsnGst />} />
 
-          {/* Purchase MF (mounts its own subroutes) */}
-<Route path="/purchase/*" element={<PurchaseHost />} /> 
+{/* Purchase MF (mounts its own subroutes) */}
+<Route path="/purchase/*" element={<PurchaseHost />} />
 
+{/* GRN direct wrapper route */}
+<Route path="/grn" element={<Grn />} />
 
-
-
-          <Route path="*" element={<div className="p-4">Not found</div>} />
+{/* Catch-all */}
+<Route path="*" element={<div className="p-4">Not found</div>} />
         </Route>
       </Routes>
     </BrowserRouter>

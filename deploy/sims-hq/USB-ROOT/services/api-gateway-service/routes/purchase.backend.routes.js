@@ -256,5 +256,210 @@ router.get(
     await handle(res, () => client.get(`/purchase/${req.params.id}/tax-breakup`, fwd(req)));
   }
 );
+/* ---------------- GRN: Dashboard ---------------- */
+router.get(
+  '/grn/dashboard/metrics',
+  authenticate,
+  checkPermission('grn.view'),
+  async (req, res) => {
+    await handle(res, () => client.get('/grn/dashboard/metrics', fwd(req)));
+  }
+);
+
+router.get(
+  '/grn/dashboard/list',
+  authenticate,
+  checkPermission('grn.view'),
+  async (req, res) => {
+    await handle(res, () => client.get('/grn/dashboard/list', { ...fwd(req), params: req.query }));
+  }
+);
+
+/* ---------------- GRN: Export ---------------- */
+router.get(
+  '/grn/export/:id',
+  authenticate,
+  checkPermission('grn.export'),
+  async (req, res) => {
+    await handle(res, () => client.get(`/grn/export/${req.params.id}`, fwd(req)));
+  }
+);
+
+/* ---------------- GRN: Header ---------------- */
+// Start GRN (→ In-Progress)
+router.post(
+  '/grn/start',
+  authenticate,
+  checkPermission('grn.create'),
+  async (req, res) => {
+    await handle(res, () => client.post('/grn/start', req.body, fwd(req)));
+  }
+);
+
+// Read one (header + lines + summary)
+router.get(
+  '/grn/:id',
+  authenticate,
+  checkPermission('grn.view'),
+  async (req, res) => {
+    await handle(res, () => client.get(`/grn/${req.params.id}`, fwd(req)));
+  }
+);
+
+// Update header (A/B/C/F boxes)
+router.put(
+  '/grn/:id/header',
+  authenticate,
+  checkPermission('grn.edit'),
+  async (req, res) => {
+    await handle(res, () => client.put(`/grn/${req.params.id}/header`, req.body, fwd(req)));
+  }
+);
+
+// Attach/remove MinIO keys
+router.post(
+  '/grn/:id/attach',
+  authenticate,
+  checkPermission('grn.edit'),
+  async (req, res) => {
+    await handle(res, () => client.post(`/grn/${req.params.id}/attach`, req.body, fwd(req)));
+  }
+);
+
+// Finalize (creates stock_in_receiving)
+router.post(
+  '/grn/:id/finalize',
+  authenticate,
+  checkPermission('grn.edit'),
+  async (req, res) => {
+    await handle(res, () => client.post(`/grn/${req.params.id}/finalize`, req.body, fwd(req)));
+  }
+);
+
+// Cancel (if no receiving stock)
+router.post(
+  '/grn/:id/cancel',
+  authenticate,
+  checkPermission('grn.edit'),
+  async (req, res) => {
+    await handle(res, () => client.post(`/grn/${req.params.id}/cancel`, req.body, fwd(req)));
+  }
+);
+
+/* ---------------- GRN: Lines (Box D) ---------------- */
+router.get(
+  '/grn/:id/lines',
+  authenticate,
+  checkPermission('grn.view'),
+  async (req, res) => {
+    await handle(res, () => client.get(`/grn/${req.params.id}/lines`, fwd(req)));
+  }
+);
+
+router.post(
+  '/grn/:id/lines',
+  authenticate,
+  checkPermission('grn.create'),
+  async (req, res) => {
+    await handle(res, () => client.post(`/grn/${req.params.id}/lines`, req.body, fwd(req)));
+  }
+);
+
+router.put(
+  '/grn/:id/lines/:lineId',
+  authenticate,
+  checkPermission('grn.edit'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.put(`/grn/${req.params.id}/lines/${req.params.lineId}`, req.body, fwd(req))
+    );
+  }
+);
+
+router.delete(
+  '/grn/:id/lines/:lineId',
+  authenticate,
+  checkPermission('grn.delete'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.delete(`/grn/${req.params.id}/lines/${req.params.lineId}`, fwd(req))
+    );
+  }
+);
+
+/* ---------------- GRN: Receiving (quarantine stock) ---------------- */
+router.get(
+  '/grn/receiving',
+  authenticate,
+  checkPermission('grn.view'),
+  async (req, res) => {
+    await handle(res, () => client.get('/grn/receiving', { ...fwd(req), params: req.query }));
+  }
+);
+
+router.get(
+  '/grn/receiving/:id',
+  authenticate,
+  checkPermission('grn.view'),
+  async (req, res) => {
+    await handle(res, () => client.get(`/grn/receiving/${req.params.id}`, fwd(req)));
+  }
+);
+
+router.put(
+  '/grn/receiving/:id',
+  authenticate,
+  checkPermission('grn.edit'),
+  async (req, res) => {
+    await handle(res, () => client.put(`/grn/receiving/${req.params.id}`, req.body, fwd(req)));
+  }
+);
+
+// Idempotent build from GRN lines’ accepted_qty
+router.post(
+  '/grn/:id/receiving/create-from-grn',
+  authenticate,
+  checkPermission('grn.edit'),
+  async (req, res) => {
+    await handle(res, () => client.post(`/grn/${req.params.id}/receiving/create-from-grn`, req.body, fwd(req)));
+  }
+);
+
+// Status transitions + move to inventory
+router.post(
+  '/grn/receiving/:id/block',
+  authenticate,
+  checkPermission('grn.edit'),
+  async (req, res) => {
+    await handle(res, () => client.post(`/grn/receiving/${req.params.id}/block`, req.body, fwd(req)));
+  }
+);
+
+router.post(
+  '/grn/receiving/:id/unblock',
+  authenticate,
+  checkPermission('grn.edit'),
+  async (req, res) => {
+    await handle(res, () => client.post(`/grn/receiving/${req.params.id}/unblock`, req.body, fwd(req)));
+  }
+);
+
+router.post(
+  '/grn/receiving/:id/mark-damaged',
+  authenticate,
+  checkPermission('grn.edit'),
+  async (req, res) => {
+    await handle(res, () => client.post(`/grn/receiving/${req.params.id}/mark-damaged`, req.body, fwd(req)));
+  }
+);
+
+router.post(
+  '/grn/receiving/:id/move',
+  authenticate,
+  checkPermission('grn.edit'),
+  async (req, res) => {
+    await handle(res, () => client.post(`/grn/receiving/${req.params.id}/move`, req.body, fwd(req)));
+  }
+);
 
 export default router;

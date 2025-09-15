@@ -11,6 +11,7 @@ export default defineConfig({
       filename: 'remoteEntry.js',
       exposes: {
         './PurchaseOrdersPage': './src/remote/purchaseOrders.remote.jsx',
+        './GrnPage': './src/remote/grn.remote.jsx',
       },
       shared: {
        // 👇 Must match the host exactly
