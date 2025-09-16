@@ -35,5 +35,18 @@
     { "path": "/products/register", "component": "ProductRegisterPage",  "permissions": ["product.create"] },
     { "path": "/hsn",               "component": "HsnGstPage",           "permissions": ["hsn.view"] }
   ]
-}
-]
+},
+{
+  "name": "purchase",
+  "displayName": "Purchases",
+  "icon": "shopping-cart",
+  "version": "1.0.0",
+  "remote": "purchase",
+  "routes": [
+    {
+      "path": "/purchase/orders",
+      "component": "PurchaseOrdersPage",
+      "permissions": ["purchase_orders.view"]
+    },  { "path": "/grn", "component": "GrnPage","permissions": ["grn.view"] } 
+  ]
+}]

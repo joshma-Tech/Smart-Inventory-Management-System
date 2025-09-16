@@ -8,15 +8,17 @@ import Users from './pages/users.jsx';
 import Designations from './pages/designations.jsx';
 import Permissions from './pages/permissions.jsx';
 import PermissionPopup from './system/PermissionPopup.jsx';
+import PurchaseHost from './pages/PurchaseHost.jsx';
 import './index.css';
 
 // Product pages are local wrappers that lazy-load the remote inside themselves
 import ProductCatalogue from './pages/productCatalogue.jsx';
 import ProductRegister from './pages/productRegister.jsx';
 import HsnGst from './pages/hsnGst.jsx';
-
+import Grn from './pages/grn.jsx';
 // Supplier page: importing remote directly (no local wrapper)
 const Suppliers = lazy(() => import('supplier_app/SuppliersPage'));
+const PurchaseApp = lazy(() => import('purchase/App'));
 
 export default function App() {
   const [settings, setSettings] = useState(null);
@@ -97,7 +99,14 @@ export default function App() {
           <Route path="/products/register" element={<ProductRegister />} />
           <Route path="/hsn" element={<HsnGst />} />
 
-          <Route path="*" element={<div className="p-4">Not found</div>} />
+{/* Purchase MF (mounts its own subroutes) */}
+<Route path="/purchase/*" element={<PurchaseHost />} />
+
+{/* GRN direct wrapper route */}
+<Route path="/grn" element={<Grn />} />
+
+{/* Catch-all */}
+<Route path="*" element={<div className="p-4">Not found</div>} />
         </Route>
       </Routes>
     </BrowserRouter>

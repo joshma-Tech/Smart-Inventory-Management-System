@@ -1,25 +1,27 @@
-import { useEffect, useState } from "react";
-import POTable from "./components/POTable";
-import { mockPOs } from "./data/mockPos";
+// src/App.jsx  (DEV ONLY)
+import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
+import PurchaseOrdersPage from './pages/PurchaseOrders.jsx';
+import './styles/purchase.css';
+import './index.css';
 
 export default function App() {
-  const [rows, setRows] = useState([]);
-
-  // ⇣ Use mock now; later replace with fetch to API gateway
-  useEffect(() => {
-    setRows(mockPOs);
-  }, []);
-
-  const handleView = (po) => alert(`View ${po?.id} (TODO modal/page)`);
-  const handleEdit = (po) => alert(po ? `Edit ${po.id}` : "Create new PO");
-
   return (
-    <div style={{ padding: 24, maxWidth: 1200, margin: "0 auto" }}>
-      <h1 style={{ marginBottom: 8 }}>Purchase Orders</h1>
-      <p style={{ marginTop: 0, color: "#666" }}>
-        Search, sort, and review purchase orders. Add new ones when ready.
-      </p>
-      <POTable rows={rows} onView={handleView} onEdit={handleEdit} />
-    </div>
+    <BrowserRouter>
+      <div className="p-wrap">
+        <div className="p-card" style={{display:'flex',gap:12,alignItems:'center',justifyContent:'space-between'}}>
+          <div>
+            <h1 className="p-h1">Purchase MF — Dev Preview</h1>
+            <div className="p-sub">Standalone test; the global shell loads the page via Module Federation.</div>
+          </div>
+          <Link className="p-btn p-btn--primary" to="/orders">Open Purchase Orders →</Link>
+        </div>
+
+        <Routes>
+          <Route index element={<Navigate to="/orders" replace />} />
+          <Route path="/orders/*" element={<PurchaseOrdersPage />} />
+          <Route path="*" element={<div className="p-card">Not found</div>} />
+        </Routes>
+      </div>
+    </BrowserRouter>
   );
 }

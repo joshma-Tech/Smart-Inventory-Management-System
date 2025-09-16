@@ -35,5 +35,22 @@
     { "label": "Register",  "route": "/products/register",   "permissions": ["product.create"] },
     { "label": "HSN / GST", "route": "/hsn",                 "permissions": ["hsn.view"] }
   ]
+},
+{
+  "label": "Purchases",
+  "icon": "shopping-cart",
+  "permissions": ["purchase.view"],
+  "children": [
+    {
+      "label": "Purchase Orders",
+      "route": "/purchase/orders",
+      "permissions": ["purchase_orders.view"]
+    },
+    {
+      "label": "Goods Receiving",
+      "route": "/grn",
+      "permissions": ["grn.view"]
+    }
+  ]
 }
 ]

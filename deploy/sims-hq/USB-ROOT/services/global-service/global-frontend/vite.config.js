@@ -8,13 +8,18 @@ export default defineConfig({
     federation({
       name: 'global_shell',
       remotes: {
-        user_app: '/remotes/user_app.js',
-        supplier_app: '/remotes/supplier_app.js',
-        product_app: '/remotes/product_app.js',
-      },
+  user_app: 'http://localhost:5174/assets/remoteEntry.js',
+  supplier_app: 'http://localhost:5177/assets/remoteEntry.js',
+  product_app: 'http://localhost:5178/assets/remoteEntry.js',
+  purchase: 'http://localhost:5179/assets/remoteEntry.js',
+},
       shared: {
-        react: { singleton: true, requiredVersion: false },
-        'react-dom': { singleton: true, requiredVersion: false },
+              // 👇 Pin versions so subpath sharing doesn't try to resolve a package.json
+        react: { singleton: true, requiredVersion: false, version: '19.1.1' },
+        'react-dom': { singleton: true, requiredVersion: false, version: '19.1.1' },
+        'react/jsx-runtime': { singleton: true, requiredVersion: false, version: '19.1.1' },
+        'react-router-dom': { singleton: true, requiredVersion: false }, // 👈 add
+        'react-router': { singleton: true, requiredVersion: false },     // 👈 add
       },
     }),
   ],

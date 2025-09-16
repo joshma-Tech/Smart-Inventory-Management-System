@@ -28,13 +28,14 @@ const ORIGINS = new Set([
   'http://localhost:5176',
   'http://localhost:5177',
   'http://localhost:5178',
+  'http://localhost:5179', 
   `http://${LAN}:5173`,
   `http://${LAN}:5174`,
   `http://${LAN}:5175`,
   `http://${LAN}:5176`,
   `http://${LAN}:5177`,
   `http://${LAN}:5178`,
-  
+  `http://${LAN}:5179`, 
 ]);
 
 app.use(cors({
@@ -59,10 +60,11 @@ app.use('/usermanagement', userBackendRoutes);
 app.use('/global', globalBackendRoutes);
 app.use('/supplier', supplierBackendRoutes);
 app.use('/product', productBackendRoutes);
+app.use('/purchase', purchaseRoutes);
 
 //media routes
 app.use('/product', mediaRoutes);   
-
+app.use('/purchase', mediaRoutes); 
 // 404 + error handlers
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
 app.use((err, req, res, next) => {
