@@ -1,6 +1,6 @@
 // controllers/grn/headers.js
 'use strict';
-const { ensureEditable, ensureExists, toNum, clamp, round2 } = require('./utils');
+const { toNum, clamp } = require('./utils'); // others not used here
 const { Op } = require('sequelize');
 const db = require('../../models');
 const {
@@ -34,10 +34,6 @@ function asBool(v) {
   return !!v;
 }
 
-function toNum(v, d = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : d;
-}
 
 function cleanStr(s) {
   return String(s || '').trim();

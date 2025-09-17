@@ -1,6 +1,6 @@
 // controllers/grn/lines.js
 'use strict';
-const { ensureEditable, ensureExists, toNum, clamp, round2 } = require('./utils');
+const { toNum, clamp } = require('./utils'); // others not used here
 const { Op } = require('sequelize');
 const db = require('../../models');
 const {
@@ -25,9 +25,8 @@ function withinEditWindow(header) {
   return diffHrs <= EDIT_WINDOW_HOURS;
 }
 
-const toNum = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
 const nz = (v) => (Number.isFinite(+v) ? +v : 0);
-const clamp = (n, min, max) => Math.min(Math.max(n, min), max);
+
 const asBool = (v) => (typeof v === 'boolean' ? v : (typeof v === 'string' ? ['1','true','yes','on'].includes(v.toLowerCase()) : !!v));
 const cleanStr = (s) => String(s || '').trim();
 

@@ -2,7 +2,7 @@
 const express = require('express');
 const router = express.Router();
 
-const Header    = require('../controllers/grn/headers');    // start/getOne/updateHeader/attach/finalize/cancel/exportOne
+const Header    = require('../controllers/grn/header');    // start/getOne/updateHeader/attach/finalize/cancel/exportOne
 const Lines     = require('../controllers/grn/lines');      // listForGrn/addLine/updateLine/removeLine
 const Dashboard = require('../controllers/grn/dashboard');  // metrics, list
 const Recv      = require('../controllers/grn/receiving');  // list/getOne/update/block/unblock/markDamaged/moveToInventory/createFromGrn

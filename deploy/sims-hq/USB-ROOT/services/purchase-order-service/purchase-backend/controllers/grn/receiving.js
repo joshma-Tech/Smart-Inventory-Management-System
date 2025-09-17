@@ -1,6 +1,6 @@
 // controllers/grn/receiving.js
 'use strict';
-const { ensureEditable, ensureExists, toNum, clamp, round2 } = require('./utils');
+const { toNum, clamp } = require('./utils');   // not ../utils
 const { Op } = require('sequelize');
 const db = require('../../models');
 const {
@@ -14,8 +14,8 @@ const {
 
 const now = () => new Date();
 const asBool = (v) => (typeof v === 'boolean' ? v : (typeof v === 'string' ? ['1','true','yes','on'].includes(v.toLowerCase()) : !!v));
-const toNum = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
-const clamp = (n, min, max) => Math.min(Math.max(toNum(n, 0), min), max);
+
+
 const clean = (s) => String(s || '').trim();
 
 // id or name → receiving_points.id (find-or-create)
@@ -36,6 +36,20 @@ async function ensureReceivingPoint(org_id, nameOrId, t) {
   return row.id;
 }
 
+
+// controllers/grn/receiving.js
+exports.getOne = async (req, res) => {
+  const id = Number(req.params.id || 0);
+  const row = await StockInReceiving.findByPk(id, {
+    include: [
+      { model: GrnLine, as: 'grn_line', include: [{ model: GrnHeader, as: 'grn' }] },
+      { model: ReceivingPoint, as: 'location_area' },
+      { model: Product, as: 'item' },
+    ],
+  });
+  if (!row) return res.status(404).json({ message: 'Receiving stock not found' });
+  res.json({ data: row });
+};
 /**
  * GET /grn/receiving
  * Query params: item_id?, status?, area_id?, grn_id?, q? (rack/position contains)
@@ -63,6 +77,16 @@ const include = [
   { model: Product, as: 'item' },
 ];
 
+// free-text filter: match rack_no / position_no
+const q = String(req.query.q || '').trim();
+const nameFilter = q
+  ? {
+      [Op.or]: [
+        { rack_no:     { [Op.like]: `%${q}%` } },
+        { position_no: { [Op.like]: `%${q}%` } },
+      ],
+    }
+  : null;
 const { count, rows } = await StockInReceiving.findAndCountAll({
   where: nameFilter ? { ...where, ...nameFilter } : where,
   include,

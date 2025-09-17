@@ -4,6 +4,7 @@ const express = require('express');
 const { sequelize } = require('./models');
 
 // mount THIS router under /purchase (gateway hits /purchase → this service)
+const grnRoutes = require('./routes/grn_routes')
 const purchaseOrderRoutes = require('./routes/purchase_order_routes');
 
 const app = express();
@@ -13,8 +14,8 @@ app.use(express.json());
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
 // routes
+app.use('/grn', grnRoutes);
 app.use('/purchase', purchaseOrderRoutes);
-
 // 404 + errors
 app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((err, _req, res, _next) => {
