@@ -1,4 +1,4 @@
-// controllers/grn/headers.js
+// controllers/grn/header.js
 'use strict';
 const { toNum, clamp } = require('./utils'); // others not used here
 const { Op } = require('sequelize');
@@ -11,9 +11,8 @@ const {
   StockInReceiving,
   PurchaseOrder,
   PurchaseOrderLine,
-  Supplier,
-  Product,
-  User,
+  //Supplier,
+  //Product,
 } = db;
 
 // --- config / tiny utils -----------------------------------------------------
@@ -98,14 +97,16 @@ function summarizeMismatches(lines = []) {
 
 /**
  * POST /grn/start
- * Body: { po_id, receiving_area (id or name), dock_gate (id or name), received_by? }
+ *  Body: { po_id, receiving_area (id or name), dock_gate (id or name), receiver_name? }
  * Creates GRN in "In-Progress" (one active per PO).
  */
 exports.start = async (req, res) => {
   const body = req.body || {};
   const poId = body.po_id;
   const orgId = req.user?.org_id || null;
-  const userId = req.user?.id || null;
+
+  const receiverName = cleanStr(body.receiver_name);
+
 
   if (!poId) return res.status(400).json({ message: 'po_id is required' });
 
@@ -117,14 +118,19 @@ exports.start = async (req, res) => {
     }
 
     // block multiple active GRNs for same PO (you can relax later if needed)
-    const existing = await GrnHeader.findOne({
-      where: { po_id: po.id, status: { [Op.in]: ['Scheduled', 'In-Progress'] } },
-      transaction: t,
-      lock: t.LOCK.UPDATE,
-    });
-    if (existing) {
-      throw Object.assign(new Error('An active GRN already exists for this PO'), { status: 409 });
-    }
+   const existing = await GrnHeader.findOne({
+  where: { po_id: po.id, status: { [Op.in]: ['Scheduled', 'In-Progress'] } },
+  transaction: t,
+  lock: t.LOCK.UPDATE,
+});
+if (existing) {
+  // Return the already-active GRN so the frontend can navigate/resume
+  return res.status(200).json({
+    id: existing.id,
+    grn_id: existing.id,
+    status: existing.status,
+  });
+}
 
     const receiving_area_id = await ensureReceivingPoint(orgId, body.receiving_area, t);
     const dock_gate_id = await ensureReceivingPoint(orgId, body.dock_gate, t);
@@ -144,7 +150,7 @@ exports.start = async (req, res) => {
       status: 'In-Progress',
       started_at: now(),
       received_at: null,
-      received_by: userId,
+      receiver_name: receiverName || null,
 
       receiving_area_id,
       dock_gate_id,
@@ -158,7 +164,7 @@ exports.start = async (req, res) => {
       updated_at: now(),
     }, { transaction: t });
 
-    res.status(201).json({ data: header });
+    res.status(201).json({ id: header.id, grn_id: header.id });  
   });
 };
 
@@ -174,15 +180,14 @@ exports.getOne = async (req, res) => {
       { model: PurchaseOrder, as: 'po' },
       { model: ReceivingPoint, as: 'receiving_area' },
       { model: ReceivingPoint, as: 'dock_gate' },
-      { model: User, as: 'receiver' },
     ],
   });
   if (!header) return res.status(404).json({ message: 'GRN not found' });
 
-  const lines = await GrnLine.findAll({
+   const lines = await GrnLine.findAll({
     where: { grn_id: header.id },
     include: [
-      { model: Product, as: 'item' },
+     // { model: Product, as: 'item' },
       { model: ReceivingPoint, as: 'receiving_area' },
       { model: PurchaseOrderLine, as: 'po_line' },
     ],
@@ -219,10 +224,25 @@ exports.updateHeader = async (req, res) => {
       header.dock_gate_id = await ensureReceivingPoint(orgId, body.dock_gate, t);
     }
 
+    // NEW: allow correcting supplier snapshot from UI confirmations
+if (Object.prototype.hasOwnProperty.call(body, 'supplier_name')) {
+  const nm = String(body.supplier_name ?? '').trim();
+  if (nm) header.supplier_name = nm;        // supplier_name is NOT NULL
+}
+if (Object.prototype.hasOwnProperty.call(body, 'supplier_bill_address')) {
+  const addr = String(body.supplier_bill_address ?? '').trim();
+  header.supplier_bill_address = addr || null; // address is nullable
+}
+
     // Box A: when/who (guard: don’t allow changing started_at)
-    if (Object.prototype.hasOwnProperty.call(body, 'received_by')) {
-      header.received_by = body.received_by || header.received_by;
-    }
+if (Object.prototype.hasOwnProperty.call(body, 'receiver_name')) {
+  header.receiver_name = cleanStr(body.receiver_name) || null;
+}
+
+if (Object.prototype.hasOwnProperty.call(body, 'received_at')) {
+  header.received_at = body.received_at ? new Date(body.received_at) : null;
+}
+    
 
     // Box B: supplier docs
     const docFields = [
@@ -260,6 +280,11 @@ exports.updateHeader = async (req, res) => {
  * POST /grn/:id/attachments
  * Body: { add: [keys], remove: [keys] }  (MinIO object keys)
  */
+/**
+ * POST /grn/:id/attachments
+ * Body: { add: [keys], remove: [keys] }  (MinIO object keys)
+ * NOTE: always writes to `attachments` only. No dynamic field.
+ */
 exports.attach = async (req, res) => {
   const id = req.params.id;
   const { add = [], remove = [] } = req.body || {};
@@ -271,13 +296,16 @@ exports.attach = async (req, res) => {
       throw Object.assign(new Error('Cannot edit attachments after the edit window'), { status: 400 });
     }
 
+    // Work only with `attachments`
     let arr = Array.isArray(header.attachments) ? [...header.attachments] : [];
+
     if (Array.isArray(add) && add.length) {
       for (const k of add) if (!arr.includes(k)) arr.push(k);
     }
     if (Array.isArray(remove) && remove.length) {
       arr = arr.filter(k => !remove.includes(k));
     }
+
     header.attachments = arr;
     header.updated_at = now();
     await header.save({ transaction: t });
@@ -384,6 +412,9 @@ exports.finalize = async (req, res) => {
       throw Object.assign(new Error('Documents are not complete; cannot finalize'), { status: 400 });
     }
 
+    
+
+
     // Mark header received
     header.status = 'Received';
     header.received_at = now();
@@ -413,9 +444,8 @@ exports.exportOne = async (req, res) => {
       { model: PurchaseOrder, as: 'po' },
       { model: ReceivingPoint, as: 'receiving_area' },
       { model: ReceivingPoint, as: 'dock_gate' },
-      { model: User, as: 'receiver' },
       { model: GrnLine, as: 'lines', include: [
-        { model: Product, as: 'item' },
+        //{ model: Product, as: 'item' },
         { model: ReceivingPoint, as: 'receiving_area' },
         { model: PurchaseOrderLine, as: 'po_line' },
       ]},

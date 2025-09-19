@@ -173,9 +173,27 @@ export const grnCancel       = (id)       => req(`/${id}/cancel`, { base: GRN_BA
 
 /* ---- Lines (Box D) ---- */
 export const listGrnLines    = (id)                 => req(`/${id}/lines`, { base: GRN_BASE });
-export const addGrnLine      = (id, body)           => req(`/${id}/lines`, { base: GRN_BASE, method: 'POST', body });
-export const updateGrnLine   = (id, lineId, body)   => req(`/${id}/lines/${lineId}`, { base: GRN_BASE, method: 'PUT', body });
+//export const addGrnLine      = (id, body)           => req(`/${id}/lines`, { base: GRN_BASE, method: 'POST', body });
+//export const updateGrnLine   = (id, lineId, body)   => req(`/${id}/lines/${lineId}`, { base: GRN_BASE, method: 'PUT', body });
 export const deleteGrnLine   = (id, lineId)         => req(`/${id}/lines/${lineId}`, { base: GRN_BASE, method: 'DELETE' });
+
+// 1) Keep listGrnLines (as-is) but add a friendly alias that unwraps:
+export const getGrnLines = (id) =>
+  req(`/${id}/lines`, { base: GRN_BASE }).then(r => r?.data ?? r);
+
+// 2) Make add/update return the line object directly (unwrap {data}):
+export const addGrnLine = (grnId, body) =>
+  fetch(`${GRN_BASE}/${grnId}/lines`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then(r => r.json());
+
+export const updateGrnLine = (id, lineId, body) =>
+  req(`/${id}/lines/${lineId}`, { base: GRN_BASE, method: 'PUT', body })
+    .then(r => r?.data ?? r);
+
 
 /* ---- Receiving (quarantine stock) ---- */
 export const listReceiving      = (params = {})            => req(`/receiving`, { base: GRN_BASE, params });
@@ -187,3 +205,4 @@ export const blockReceiving     = (recId)                  => req(`/receiving/${
 export const unblockReceiving   = (recId)                  => req(`/receiving/${recId}/unblock`, { base: GRN_BASE, method: 'POST', body: {} });
 export const markReceivingDamaged = (recId, body = {})     => req(`/receiving/${recId}/mark-damaged`, { base: GRN_BASE, method: 'POST', body });
 export const moveReceiving      = (recId, body)            => req(`/receiving/${recId}/move`, { base: GRN_BASE, method: 'POST', body });
+

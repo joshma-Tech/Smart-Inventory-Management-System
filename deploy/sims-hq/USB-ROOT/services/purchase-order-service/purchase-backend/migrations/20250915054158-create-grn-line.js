@@ -43,24 +43,32 @@ module.exports = {
         // onDelete: 'SET NULL',
       },
 
+      // UI: Item (PO) — same as invoice? (No -> store typed invoice item)
       invoice_item_name: { type: Sequelize.STRING(200), allowNull: true },
 
-      hsn_ok: { type: Sequelize.TINYINT, allowNull: false, defaultValue: 1 },
-      gst_ok: { type: Sequelize.TINYINT, allowNull: false, defaultValue: 1 },
+      // UI: HSN/GST/Price OK checkboxes
+      hsn_ok:   { type: Sequelize.TINYINT, allowNull: false, defaultValue: 1 },
+      gst_ok:   { type: Sequelize.TINYINT, allowNull: false, defaultValue: 1 },
       price_ok: { type: Sequelize.TINYINT, allowNull: false, defaultValue: 1 },
 
-      po_qty: { type: Sequelize.DECIMAL(14, 3), allowNull: true },
+      // NEW: structured overrides when "OK" = false
+      invoice_hsn_code: { type: Sequelize.STRING(32), allowNull: true },       // typed HSN/SAC
+      invoice_gst_pct:  { type: Sequelize.DECIMAL(5, 2), allowNull: true },    // typed GST %
 
-      received_qty: { type: Sequelize.DECIMAL(14, 3), allowNull: false, defaultValue: 0 },
-      accepted_qty: { type: Sequelize.DECIMAL(14, 3), allowNull: false, defaultValue: 0 },
-      rejected_qty: { type: Sequelize.DECIMAL(14, 3), allowNull: false, defaultValue: 0 },
-
+      // Snapshot + quantities
+      po_qty:        { type: Sequelize.DECIMAL(14, 3), allowNull: true },
+      received_qty:  { type: Sequelize.DECIMAL(14, 3), allowNull: false, defaultValue: 0 },
+      accepted_qty:  { type: Sequelize.DECIMAL(14, 3), allowNull: false, defaultValue: 0 },
+      rejected_qty:  { type: Sequelize.DECIMAL(14, 3), allowNull: false, defaultValue: 0 },
       reject_reason: { type: Sequelize.STRING(160), allowNull: true },
 
+      // Price (when not OK)
       invoice_unit_price: { type: Sequelize.DECIMAL(14, 4), allowNull: true },
 
+      // Quality
       quality_score: { type: Sequelize.TINYINT.UNSIGNED, allowNull: true },
 
+      // Per-line receiving area (optional)
       receiving_area_id: {
         type: Sequelize.BIGINT.UNSIGNED,
         allowNull: true,
@@ -69,7 +77,8 @@ module.exports = {
         // onDelete: 'SET NULL',
       },
 
-      photos: { type: Sequelize.JSON, allowNull: true },
+      // Photos + notes
+      photos:     { type: Sequelize.JSON, allowNull: true },
       line_notes: { type: Sequelize.TEXT, allowNull: true },
 
       created_at: {
@@ -99,6 +108,11 @@ module.exports = {
     //   ALTER TABLE grn_lines
     //   ADD CONSTRAINT chk_qty_balance
     //   CHECK (received_qty = accepted_qty + rejected_qty);
+    // `);
+    // await queryInterface.sequelize.query(`
+    //   ALTER TABLE grn_lines
+    //   ADD CONSTRAINT chk_invoice_gst_pct_range
+    //   CHECK (invoice_gst_pct IS NULL OR (invoice_gst_pct >= 0 AND invoice_gst_pct <= 100));
     // `);
   },
 

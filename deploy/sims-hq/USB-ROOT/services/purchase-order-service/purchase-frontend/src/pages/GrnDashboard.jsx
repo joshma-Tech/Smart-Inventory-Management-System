@@ -1,8 +1,13 @@
 // services/purchase-order-service/purchase-frontend/src/pages/GrnDashboard.jsx
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Routes, Route, useLocation } from 'react-router-dom';
+import GrnChecklist from './GrnChecklist.jsx';
+import GrnView from './GrnView.jsx';
 import { Search, PlayCircle, Eye, MoreVertical, AlertTriangle, List } from 'lucide-react';
-import { listPOs } from '../api.js';
+import { listPOs, grnStart } from '../api.js';
+
+
+
 
 /* ---------- tiny fetch wrapper to your API gateway ---------- */
 const API = (path, opts) =>
@@ -82,8 +87,38 @@ const addDaysLocalISO = (n) => {
   return `${y}-${m}-${d}`;
 };
 
+// ---- persist po_id -> grn_id so "In-Progress" survives a full refresh ----
+const GRN_MAP_KEY = 'sims.grn.poToGrn';
+const grnMap = {
+  load() {
+    try { return JSON.parse(localStorage.getItem(GRN_MAP_KEY) || '{}') || {}; }
+    catch { return {}; }
+  },
+  save(map) {
+    try { localStorage.setItem(GRN_MAP_KEY, JSON.stringify(map)); } catch {}
+  },
+  set(poId, grnId) {
+    if (!poId || !grnId) return;
+    const map = grnMap.load();
+    map[String(poId)] = grnId;
+    grnMap.save(map);
+  },
+  remove(poId) {
+    if (!poId) return;
+    const map = grnMap.load();
+    delete map[String(poId)];
+    grnMap.save(map);
+  }
+};
+
+
+
+
 export default function GrnDashboard() {
   const navigate = useNavigate();
+
+  const location = useLocation();
+
 
   /* ---------- search + paging ---------- */
   const [searchOpen, setSearchOpen] = useState(false);
@@ -103,7 +138,15 @@ export default function GrnDashboard() {
     { key: 'received',  label: 'Received Today' },
     { key: 'cancelled', label: 'Cancelled Today' },
   ];
-  const [activeMetric, setActiveMetric] = useState('today');
+const [activeMetric, setActiveMetric] = useState(
+  () => localStorage.getItem('sims.grn.metric') || 'today'
+);
+const selectMetric = (key) => {
+  setActiveMetric(key);
+  localStorage.setItem('sims.grn.metric', key);
+  setPage(1);
+  applyFilters(allRows);
+};
   const [metrics, setMetrics] = useState({});
 
   /* ---------- data ---------- */
@@ -114,42 +157,92 @@ export default function GrnDashboard() {
   const [error, setError] = useState(null);
   const [menuFor, setMenuFor] = useState(null);
 
+    // Keep last known po_id -> grn_id to survive a reload
+  const lastKnownGrnsRef = useRef({});
+  useEffect(() => {
+    const map = {};
+    for (const r of allRows) {
+      const pid = String(r.po_id ?? r.id ?? r.key ?? '');
+     if (pid && r.grn_id) map[pid] = r.grn_id;
+    }
+   lastKnownGrnsRef.current = map;
+ }, [allRows]);
+
+
   const totalPages = Math.max(1, Math.ceil((total || 0) / size));
 
   /* ---------- load only CONFIRMED POs (no date filters) ---------- */
-  const loadAll = useCallback(async () => {
-    setLoading(true); setError(null);
-    try {
-      const res = await listPOs({ page: 1, size: 1000, status: 'confirmed' });
-      const raw = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+const loadAll = useCallback(async () => {
+  setLoading(true); setError(null);
+  try {
+    const res = await listPOs({ page: 1, size: 1000, status: 'confirmed' });
+    const raw = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
 
-      const data = raw
-        .filter(r => String(r.status || '').toLowerCase() === 'confirmed')
-        .map((r) => ({
-          ...r,
-          key: r.key || r.id || r.po_id,
-          po_id: r.po_id || r.id, // GRN endpoints expect `po_id`
-          status: 'confirmed',
-          po_number_code: r.po_number_code || r.po_number || r.po_code || r.local_purchase_po_number || null,
-          supplier_name: r.supplier_name || r.party_name || r.supplier || null,
-          confirmed_at: r.confirmed_at || null,
-          required_by_date: r.required_by_date || r.required_by || r.required_date || r.valid_till || r.po_date || null,
-          // optional fields that may exist from backend; used for metrics:
-          grn_id: r.grn_id,
-          received_at: r.received_at,
-          cancelled_at: r.cancelled_at,
-          started_at: r.started_at || r.start_time,
-        }));
+    const data = raw
+      .filter(r => String(r.status || '').toLowerCase() === 'confirmed')
+      .map((r) => ({
+        ...r,
+        key: r.key || r.id || r.po_id,
+        po_id: r.po_id || r.id, // GRN endpoints expect `po_id`
+        status: 'confirmed',
+        po_number_code: r.po_number_code || r.po_number || r.po_code || r.local_purchase_po_number || null,
+        supplier_name: r.supplier_name || r.party_name || r.supplier || null,
+        confirmed_at: r.confirmed_at || null,
+        required_by_date: r.required_by_date || r.required_by || r.required_date || r.valid_till || r.po_date || null,
+        grn_id: r.grn_id,
+        received_at: r.received_at,
+        cancelled_at: r.cancelled_at,
+        started_at: r.started_at || r.start_time,
+      }));
 
-      setAllRows(data);
-      setPage(1);
-    } catch (e) {
-      setAllRows([]); setRows([]); setTotal(0);
-      setError(e?.message || String(e));
-    } finally {
-      setLoading(false);
+    // Overlay 1: what Checklist sent back
+    const overlay = (location.state && location.state.forceGrnForPo) || {};
+    // Overlay 2: what we already knew before this reload
+    const prevMap = lastKnownGrnsRef.current || {};
+
+    const withOverlay = data.map((r) => {
+  const pid = String(r.po_id ?? r.id ?? r.key ?? '');
+  const overlayGrn =
+    (overlay && String(overlay.po_id) === pid) ? overlay.grn_id : undefined;
+  const prevMap = lastKnownGrnsRef.current || {};
+  const persisted = grnMap.load()[pid];
+  return {
+    ...r,
+    grn_id: overlayGrn ?? persisted ?? prevMap[pid] ?? r.grn_id,
+  };
+});
+
+    setAllRows(withOverlay);
+    setPage(1);
+
+    // cleanup: drop persisted mapping for POs that are completed
+try {
+  const map = grnMap.load();
+  withOverlay.forEach((r) => {
+    const pid = String(r.po_id ?? r.id ?? r.key ?? '');
+    if (!pid) return;
+    if (r.received_at || r.cancelled_at) delete map[pid];
+  });
+  grnMap.save(map);
+} catch {}
+
+    // Clear the one-time overlay so it doesn't reapply
+    if (overlay?.po_id && overlay?.grn_id) {
+      try { navigate('/grn', { replace: true, state: {} }); } catch {}
     }
-  }, []);
+  } catch (e) {
+    setAllRows([]); setRows([]); setTotal(0);
+    setError(e?.message || String(e));
+  } finally {
+    setLoading(false);
+  }
+}, [location.state, navigate]);
+
+useEffect(() => {
+  // When coming back from /grn/:id/checklist -> /grn, fetch fresh data
+  if (location.pathname === '/grn') loadAll();
+}, [location.pathname, loadAll]);
+
 
   /* ---------- bucketing for metrics ---------- */
   const bucketOf = useCallback((r) => {
@@ -157,10 +250,10 @@ export default function GrnDashboard() {
     const tomorrow = addDaysLocalISO(1);
     const in7 = addDaysLocalISO(7);
     const req = isoDateOnly(r.required_by_date);
-    const st = (r.received_at ? 'received'
-      : r.cancelled_at ? 'cancelled'
-      : r.grn_id ? 'in-progress'
-      : 'scheduled');
+   const st = (r.received_at ? 'received'
+  : r.cancelled_at ? 'cancelled'
+  : (r.grn_id || r.started_at) ? 'in-progress'
+  : 'scheduled');
 
     if (st === 'in-progress') return 'inprogress';
     if (st === 'received'  && isoDateOnly(r.received_at)  === today) return 'received';
@@ -249,20 +342,58 @@ export default function GrnDashboard() {
     return () => { window.removeEventListener('click', close); window.removeEventListener('scroll', close, true); };
   }, []);
 
-  /* ---------- actions ---------- */
-  async function startGrn(row) {
-    try {
-      const body = { po_id: row.po_id || row.id || row.key };
-      const res = await API('/grn/start', { method: 'POST', body: JSON.stringify(body) });
-      const grn = res?.data || res;
-      navigate(`/grn/${grn?.id}`);
-    } catch (e) {
-      alert('Failed to start GRN: ' + (e?.message || e));
-    }
-  }
+useEffect(() => {
+  const f = location.state?.forceGrnForPo;
+  if (location.pathname === '/grn' && f?.po_id && f?.grn_id) {
+    setAllRows(prev =>
+      prev.map(r => {
+        const pid = String(r.po_id ?? r.id ?? r.key ?? '');
+        return pid === String(f.po_id) ? { ...r, grn_id: f.grn_id } : r;
+      })
+    );
+    // persist across hard refresh
+    grnMap.set(f.po_id, f.grn_id);
+    // optional: jump to In-Progress once
+    setActiveMetric('inprogress');
+    localStorage.setItem('sims.grn.metric', 'inprogress');
 
+    // clear the state so it doesn't re-apply on next renders
+    try { navigate('/grn', { replace: true, state: {} }); } catch {}
+  }
+}, [location.pathname, location.state, navigate]);
+
+  /* ---------- actions ---------- */
+// replace your startGrn with this
+async function startGrn(row) {
+  try {
+    const { id: grnId, grn_id } = await grnStart({ po_id: row.po_id || row.id || row.key });
+    const id = grnId || grn_id;
+    if (!id) { alert('GRN id missing from /grn/start'); return; }
+
+    // make the row show "Resume" right away
+    setAllRows(prev =>
+     
+    prev.map(r => {
+    const pidR = String(r.po_id ?? r.id ?? r.key ?? '');
+    const pidRow = String(row.po_id ?? row.id ?? row.key ?? '');
+    return pidR === pidRow ? { ...r, grn_id: id } : r;
+  })
+    );
+    grnMap.set(row.po_id || row.id || row.key, id);
+
+    navigate(`/grn/${id}/checklist`);
+  } catch (e) {
+    alert('Failed to start GRN: ' + (e?.message || e));
+  }
+}
+   function resumeGrn(row) {
+  const id = row.grn_id;
+  if (!id) return alert('No GRN id to resume');
+  navigate(`/grn/${id}/checklist`);
+}
   function viewPO(row) {
-    navigate(`/purchase/orders/${row.po_id || row.id || row.key}`);
+    // we’ll view the GRN/PO in our GrnView page, keyed by the PO id
+    navigate(`/grn/${row.po_id || row.id || row.key}/view`);
   }
 
   /* ---------- styles ---------- */
@@ -289,28 +420,43 @@ export default function GrnDashboard() {
     metricTitle: { fontWeight: 700, fontSize: 13, color: '#374151' },
     metricCount: { fontWeight: 800, fontSize: 18 },
 
-    tableCard: { border: '1px solid #E6E9EE', borderRadius: 8, overflow: 'hidden', background: '#fff' },
-    tableWrap: { overflowX: 'auto' },
+    tableCard: { border: '1px solid #E6E9EE', borderRadius: 8, overflow: 'visible', background: '#fff' },
+    tableWrap: { overflowX: 'auto', overflowY: 'visible' },
     table: { width: '100%', borderCollapse: 'separate', minWidth: 1000, borderSpacing: 0 },
     thead: { background: '#F3F4F6' },
     th: { padding: '12px 16px', textAlign: 'left', borderBottom: '1px solid #D7DEE8', borderRight: '1px solid #D7DEE8', fontWeight: 700, color: '#111827' },
     td: { padding: '12px 16px', borderBottom: '1px solid #E6E9EE', borderRight: '1px solid #E6E9EE' },
-    actionCell: { position: 'relative', padding: '0 10px', textAlign: 'right' },
+    actionCell: { position: 'relative', padding: '0 10px', textAlign: 'right', overflow: 'visible' },
     dotBtn: { width: 28, height: 28, borderRadius: 8, border: '1px solid #E1E6EF', background: '#fff', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' },
-    menu: { position: 'absolute', right: 16, top: 42, zIndex: 10, width: 200, background: '#fff', border: '1px solid #E6E9EE', borderRadius: 10, boxShadow: '0 10px 30px rgba(2,6,23,0.12)', padding: 6 },
+    menu: { position: 'absolute', right: 16, bottom: 42, top: 'auto', zIndex: 1000, width: 200, background: '#fff', border: '1px solid #E6E9EE', borderRadius: 10, boxShadow: '0 10px 30px rgba(2,6,23,0.12)', padding: 6, maxHeight: 280, overflowY: 'auto' },
     menuItem: { display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: '10px 10px', borderRadius: 8, border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left' },
 
     pager: { display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', padding: 12 },
     pagerBtn: { padding: '8px 10px', borderRadius: 6, border: '1px solid #E6E9EE', background: '#fff', cursor: 'pointer' },
 
+    // status pill (adds orange for in-progress)
     badge: (status) => {
       const s = String(status || '').toLowerCase();
       const map = {
-        confirmed:  { bg: '#ECFDF5', color: '#047857' },
+        confirmed:     { bg: '#ECFDF5', color: '#047857' }, // green
+        'in-progress': { bg: '#FFEDD5', color: '#9A3412' }, // ORANGE
+        'not-started': { bg: '#F3F4F6', color: '#374151' },
+        received:      { bg: '#DBEAFE', color: '#1D4ED8' }, // blue
+        cancelled:     { bg: '#FEE2E2', color: '#991B1B' }, // red
+        
       };
       const c = map[s] || { bg: '#EEF2FF', color: '#4F46E5' };
-      return { display: 'inline-block', padding: '6px 10px', borderRadius: 10, fontWeight: 700, background: c.bg, color: c.color };
+      return {
+        display: 'inline-block',
+        padding: '6px 10px',
+        borderRadius: 10,
+        fontWeight: 700,
+        background: c.bg,
+        color: c.color
+      };
     },
+
+    // schedule tag (fixes S.whenTag is not a function)
     whenTag: (kind) => {
       const k = String(kind || '').toLowerCase();
       const map = {
@@ -331,167 +477,201 @@ export default function GrnDashboard() {
   };
 
   /* ---------- render ---------- */
+    // put NOTHING above this comment inside return
   return (
-    <div style={S.page}>
-      <div style={S.headerRow}>
-        <div style={S.title}>Goods Receiving (GRN) — Dashboard</div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="reset" style={{ ...S.iconBox, width: 100 }} onClick={loadAll} title="Reload">
-            <List size={16} /> Reload
-          </button>
-        </div>
-      </div>
-
-      {/* top bar */}
-      <div style={S.topBar}>
-        <div style={S.iconBox} title="Search" onClick={() => setSearchOpen(s => !s)}>
-          <Search size={18} color="#6B7280" />
-        </div>
-        {searchOpen && (
-          <div style={{ minWidth: 420 }}>
-            <input
-              ref={searchRef}
-              placeholder="Search PO # / Supplier / Vehicle…"
-              value={search}
-              onChange={(e)=>{ setSearch(e.target.value); setPage(1); }}
-              style={{ width: 420, padding: '10px 12px', borderRadius: 8, border: '1px solid #E6E9EE' }}
-            />
-          </div>
-        )}
-        <div style={{ flex: 1 }} />
-      </div>
-
-      {/* metrics cards */}
-      <div style={S.metricsRow}>
-        {METRICS.map(m => {
-          const count =
-            Number(metrics?.[
-              m.key === 'today' ? 'to_receive_today' :
-              m.key === 'tomorrow' ? 'to_receive_tomorrow' :
-              m.key === 'upcoming' ? 'upcoming_7d' :
-              m.key === 'past'      ? 'past_overdue':
-              m.key === 'inprogress' ? 'in_progress' :
-              m.key === 'received' ? 'received_today' :
-              m.key === 'cancelled' ? 'cancelled_today' : ''
-            ]) || 0;
-          return (
-            <div
-              key={m.key}
-              style={S.metricCard(activeMetric === m.key)}
-              onClick={()=>{ setActiveMetric(m.key); setPage(1); applyFilters(allRows); }}
-            >
-              <div>
-                <div style={S.metricTitle}>{m.label}</div>
-                <div style={S.metricCount}>{loading ? '…' : count}</div>
+    <Routes>
+      {/* index = the dashboard you already built */}
+      <Route
+        index
+        element={
+          <div style={S.page}>
+            <div style={S.headerRow}>
+              <div style={S.title}>Goods Receiving (GRN) — Dashboard</div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button className="reset" style={{ ...S.iconBox, width: 100 }} onClick={loadAll} title="Reload">
+                  <List size={16} /> Reload
+                </button>
               </div>
-              <div>{/* right adornment empty for now */}</div>
             </div>
-          );
-        })}
-      </div>
 
-      {/* table */}
-      <div style={S.tableCard}>
-        <div style={S.tableWrap}>
-          <table style={S.table}>
-            <thead style={S.thead}>
-              <tr>
-                <th style={{ ...S.th, width: 200 }}>PO #</th>
-                <th style={{ ...S.th, minWidth: 220 }}>Supplier</th>
-                <th style={{ ...S.th, width: 160 }}>Required By</th>
-                <th style={{ ...S.th, width: 140 }}>Schedule</th>
-                <th style={{ ...S.th, width: 140 }}>Status</th>
-                <th style={{ ...S.th, width: 200 }}>Confirmed On</th>
-                <th style={{ ...S.th, width: 64, textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                Array.from({ length: 6 }).map((_,i)=>(
-                  <tr key={i}>
-                    <td style={S.td}><div style={{ height: 14, width: 140, background: '#F3F4F6', borderRadius: 4 }} /></td>
-                    <td style={S.td}><div style={{ height: 14, width: 220, background: '#F3F4F6', borderRadius: 4 }} /></td>
-                    <td style={S.td}><div style={{ height: 14, width: 160, background: '#F3F4F6', borderRadius: 4 }} /></td>
-                    <td style={S.td}><div style={{ height: 14, width: 100, background: '#F3F4F6', borderRadius: 4 }} /></td>
-                    <td style={S.td}><div style={{ height: 14, width: 100, background: '#F3F4F6', borderRadius: 4 }} /></td>
-                    <td style={S.td}><div style={{ height: 14, width: 140, background: '#F3F4F6', borderRadius: 4 }} /></td>
-                    <td style={{ ...S.td, textAlign: 'right' }}><div style={{ height: 28, width: 120, marginLeft: 'auto', background: '#F3F4F6', borderRadius: 6 }} /></td>
-                  </tr>
-                ))
-              ) : rows.length === 0 ? (
-                <tr><td colSpan={7} style={{ padding: 32, textAlign: 'center', color: '#6B7280' }}>No records.</td></tr>
-              ) : rows.map((r) => {
-                const key = r.key || r.id || r.po_id;
-                const poNo =
-                  r.po_number_code ||
-                  r.local_purchase_po_number ||
-                  r.po_number ||
-                  r.po_code ||
-                  '—';
+            {/* top bar */}
+            <div style={S.topBar}>
+              <div style={S.iconBox} title="Search" onClick={() => setSearchOpen(s => !s)}>
+                <Search size={18} color="#6B7280" />
+              </div>
+              {searchOpen && (
+                <div style={{ minWidth: 420 }}>
+                  <input
+                    ref={searchRef}
+                    placeholder="Search PO # / Supplier / Vehicle…"
+                    value={search}
+                    onChange={(e)=>{ setSearch(e.target.value); setPage(1); }}
+                    style={{ width: 420, padding: '10px 12px', borderRadius: 8, border: '1px solid #E6E9EE' }}
+                  />
+                </div>
+              )}
+              <div style={{ flex: 1 }} />
+            </div>
 
-                const supplier = r.supplier_name || r.supplier || r.party_name || '—';
-                const confirmedOn = r.confirmed_at || null;
-                const requiredBy = r.required_by_date || null;
-                const st = 'confirmed';
-                const todayIso = todayLocalISO();
-                const reqIso = isoDateOnly(requiredBy);
-                let whenLabel = '';
-                let whenKind = '';
-                if (reqIso) {
-                  if (reqIso < todayIso) { whenLabel = 'Past'; whenKind = 'past'; }
-                  else if (reqIso > todayIso) { whenLabel = 'Upcoming'; whenKind = 'upcoming'; }
-                  else { whenLabel = 'Due Today'; whenKind = 'today'; }
-                }
-
+            {/* metrics cards */}
+            <div style={S.metricsRow}>
+              {METRICS.map(m => {
+                const count =
+                  Number(metrics?.[
+                    m.key === 'today' ? 'to_receive_today' :
+                    m.key === 'tomorrow' ? 'to_receive_tomorrow' :
+                    m.key === 'upcoming' ? 'upcoming_7d' :
+                    m.key === 'past'      ? 'past_overdue' :
+                    m.key === 'inprogress' ? 'in_progress' :
+                    m.key === 'received' ? 'received_today' :
+                    m.key === 'cancelled' ? 'cancelled_today' : ''
+                  ]) || 0;
                 return (
-                  <tr key={key}>
-                    <td style={S.td}>{poNo}</td>
-                    <td style={S.td}>{supplier}</td>
-                    <td style={S.td}>{fmtDateTime(requiredBy)}</td>
-                    <td style={S.td}>{whenLabel ? <span style={S.whenTag(whenKind)}>{whenLabel}</span> : '—'}</td>
-                    <td style={S.td}><span style={S.badge(st)}>{title(st)}</span></td>
-                    <td style={S.td}>{fmtDateTime(confirmedOn)}</td>
-                    <td style={{ ...S.actionCell }}>
-                      <button
-                        type="button"
-                        style={S.dotBtn}
-                        onClick={(e) => { e.stopPropagation(); setMenuFor(menuFor === key ? null : key); }}
-                        aria-label="Actions"
-                      >
-                        <MoreVertical size={18} color="#6B7280" />
-                      </button>
-
-                      {menuFor === key && (
-                        <div style={S.menu} onClick={(e)=>e.stopPropagation()}>
-                          <button style={S.menuItem} onClick={() => startGrn(r)}>
-                            <PlayCircle size={16} /> Start
-                          </button>
-                          <button style={S.menuItem} onClick={() => viewPO(r)}>
-                            <Eye size={16} /> View
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
+                  <div
+                    key={m.key}
+                    style={S.metricCard(activeMetric === m.key)}
+                    onClick={() => selectMetric(m.key)}
+                  >
+                    <div>
+                      <div style={S.metricTitle}>{m.label}</div>
+                      <div style={S.metricCount}>{loading ? '…' : count}</div>
+                    </div>
+                    <div>{/* right adornment empty for now */}</div>
+                  </div>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
+            </div>
 
-        {/* pager */}
-        <div style={S.pager}>
-          <button style={S.pagerBtn} onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>Prev</button>
-          <div>Page {page} of {totalPages}</div>
-          <button style={S.pagerBtn} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>Next</button>
-        </div>
-      </div>
+            {/* table */}
+            <div style={S.tableCard}>
+              <div style={S.tableWrap}>
+                <table style={S.table}>
+                  <thead style={S.thead}>
+                    <tr>
+                      <th style={{ ...S.th, width: 200 }}>PO #</th>
+                      <th style={{ ...S.th, minWidth: 220 }}>Supplier</th>
+                      <th style={{ ...S.th, width: 160 }}>Required By</th>
+                      <th style={{ ...S.th, width: 140 }}>Schedule</th>
+                      <th style={{ ...S.th, width: 160 }}>Checklist Status</th>
+                      <th style={{ ...S.th, width: 140 }}>Status</th>
+                      <th style={{ ...S.th, width: 200 }}>Confirmed On</th>
+                      <th style={{ ...S.th, width: 64, textAlign: 'right' }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loading ? (
+  Array.from({ length: 6 }).map((_, i) => (
+    <tr key={i}>
+      <td style={S.td}><div style={{ height: 14, width: 140, background: '#F3F4F6', borderRadius: 4 }} /></td>
+      <td style={S.td}><div style={{ height: 14, width: 220, background: '#F3F4F6', borderRadius: 4 }} /></td>
+      <td style={S.td}><div style={{ height: 14, width: 160, background: '#F3F4F6', borderRadius: 4 }} /></td>
+      <td style={S.td}><div style={{ height: 14, width: 100, background: '#F3F4F6', borderRadius: 4 }} /></td>
+      <td style={S.td}><div style={{ height: 14, width: 120, background: '#F3F4F6', borderRadius: 4 }} /></td> {/* Checklist Status */}
+      <td style={S.td}><div style={{ height: 14, width: 100, background: '#F3F4F6', borderRadius: 4 }} /></td>
+      <td style={S.td}><div style={{ height: 14, width: 140, background: '#F3F4F6', borderRadius: 4 }} /></td>
+      <td style={{ ...S.td, textAlign: 'right' }}>
+        <div style={{ height: 28, width: 120, marginLeft: 'auto', background: '#F3F4F6', borderRadius: 6 }} />
+      </td>
+    </tr>
+  ))
+) : rows.length === 0 ? (
+  <tr>
+    <td colSpan={8} style={{ padding: 32, textAlign: 'center', color: '#6B7280' }}>No records.</td>
+  </tr>
+) : rows.map((r) => {
+                      const key = r.key || r.id || r.po_id;
+                      const poNo =
+                        r.po_number_code ||
+                        r.local_purchase_po_number ||
+                        r.po_number ||
+                        r.po_code ||
+                        '—';
 
-      {error && (
-        <div style={{ marginTop: 10, color: '#B91C1C', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <AlertTriangle size={16}/> {error}
-        </div>
-      )}
-    </div>
+                      const supplier = r.supplier_name || r.supplier || r.party_name || '—';
+                      const confirmedOn = r.confirmed_at || null;
+                      const requiredBy = r.required_by_date || null;
+                      
+const st = r.received_at ? 'received'
+  : r.cancelled_at ? 'cancelled'
+  : (r.grn_id || r.started_at) ? 'in-progress'
+  : 'confirmed';
+const chk = r.received_at ? 'received' : ((r.grn_id || r.started_at) ? 'in-progress' : 'not-started');
+                      const todayIso = todayLocalISO();
+                      const reqIso = isoDateOnly(requiredBy);
+                      let whenLabel = '';
+                      let whenKind = '';
+                      if (reqIso) {
+                        if (reqIso < todayIso) { whenLabel = 'Past'; whenKind = 'past'; }
+                        else if (reqIso > todayIso) { whenLabel = 'Upcoming'; whenKind = 'upcoming'; }
+                        else { whenLabel = 'Due Today'; whenKind = 'today'; }
+                      }
+
+                      return (
+                        <tr key={key}>
+                          <td style={S.td}>{poNo}</td>
+                          <td style={S.td}>{supplier}</td>
+                          <td style={S.td}>{fmtDateTime(requiredBy)}</td>
+<td style={S.td}>{whenLabel ? <span style={S.whenTag(whenKind)}>{whenLabel}</span> : '—'}</td>
+<td style={S.td}><span style={S.badge(chk)}>{title(chk)}</span></td>
+<td style={S.td}><span style={S.badge(st)}>{title(st)}</span></td>
+                          <td style={S.td}>{fmtDateTime(confirmedOn)}</td>
+                          <td style={{ ...S.actionCell }}>
+                            <button
+                              type="button"
+                              style={S.dotBtn}
+                              onClick={(e) => { e.stopPropagation(); setMenuFor(menuFor === key ? null : key); }}
+                              aria-label="Actions"
+                            >
+                              <MoreVertical size={18} color="#6B7280" />
+                            </button>
+{menuFor === key && (
+  <div style={S.menu} onClick={(e) => e.stopPropagation()}>
+    {!r.grn_id && !r.received_at && !r.cancelled_at && (
+      <button style={S.menuItem} onClick={() => startGrn(r)}>
+        <PlayCircle size={16} /> Start
+      </button>
+    )}
+
+    {r.grn_id && !r.received_at && !r.cancelled_at && (
+      <button style={S.menuItem} onClick={() => resumeGrn(r)}>
+        <PlayCircle size={16} /> Resume
+      </button>
+    )}
+
+    {/* View is ALWAYS available */}
+    <button style={S.menuItem} onClick={() => viewPO(r)}>
+      <Eye size={16} /> View
+    </button>
+  </div>
+)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* pager */}
+              <div style={S.pager}>
+                <button style={S.pagerBtn} onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>Prev</button>
+                <div>Page {page} of {totalPages}</div>
+                <button style={S.pagerBtn} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>Next</button>
+              </div>
+            </div>
+
+            {error && (
+              <div style={{ marginTop: 10, color: '#B91C1C', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <AlertTriangle size={16}/> {error}
+              </div>
+            )}
+          </div>
+        }
+      />
+
+      {/* child pages that open from the menu buttons */}
+      <Route path=":grnId/checklist" element={<GrnChecklist />} />
+      <Route path=":poId/view" element={<GrnView />} />
+    </Routes>
   );
 }
