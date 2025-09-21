@@ -101,9 +101,8 @@ export default function App() {
 
 {/* Purchase MF (mounts its own subroutes) */}
 <Route path="/purchase/*" element={<PurchaseHost />} />
-
-{/* GRN direct wrapper route */}
-<Route path="/grn" element={<Grn />} />
+{/* GRN direct wrapper route (must have /* for nested routes inside GrnDashboard) */}
+<Route path="/grn/*" element={<Grn />} />
 
 {/* Catch-all */}
 <Route path="*" element={<div className="p-4">Not found</div>} />

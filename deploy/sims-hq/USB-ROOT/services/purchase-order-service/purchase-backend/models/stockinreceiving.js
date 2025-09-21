@@ -4,9 +4,9 @@ const { Model } = require('sequelize');
 module.exports = (sequelize, DataTypes) => {
   class StockInReceiving extends Model {
     static associate(models) {
-      // StockInReceiving.belongsTo(models.GrnLine, { foreignKey: 'grn_line_id' });
-      // StockInReceiving.belongsTo(models.Product, { foreignKey: 'item_id' });
-      // StockInReceiving.belongsTo(models.ReceivingPoint, { foreignKey: 'location_area_id' });
+       StockInReceiving.belongsTo(models.GrnLine,        { as: 'grn_line',      foreignKey: 'grn_line_id' });
+    StockInReceiving.belongsTo(models.ReceivingPoint, { as: 'location_area', foreignKey: 'location_area_id' });
+
     }
   }
 

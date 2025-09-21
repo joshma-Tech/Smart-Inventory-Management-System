@@ -1,6 +1,6 @@
 // controllers/grn/receiving.js
 'use strict';
-const { ensureEditable, ensureExists, toNum, clamp, round2 } = require('./utils');
+const { toNum, clamp } = require('./utils');   // not ../utils
 const { Op } = require('sequelize');
 const db = require('../../models');
 const {
@@ -9,13 +9,12 @@ const {
   GrnLine,
   ReceivingPoint,
   StockInReceiving,
-  Product,
 } = db;
 
 const now = () => new Date();
 const asBool = (v) => (typeof v === 'boolean' ? v : (typeof v === 'string' ? ['1','true','yes','on'].includes(v.toLowerCase()) : !!v));
-const toNum = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
-const clamp = (n, min, max) => Math.min(Math.max(toNum(n, 0), min), max);
+
+
 const clean = (s) => String(s || '').trim();
 
 // id or name → receiving_points.id (find-or-create)
@@ -36,6 +35,20 @@ async function ensureReceivingPoint(org_id, nameOrId, t) {
   return row.id;
 }
 
+
+// controllers/grn/receiving.js
+exports.getOne = async (req, res) => {
+  const id = Number(req.params.id || 0);
+  const row = await StockInReceiving.findByPk(id, {
+    include: [
+      { model: GrnLine, as: 'grn_line', include: [{ model: GrnHeader, as: 'grn' }] },
+      { model: ReceivingPoint, as: 'location_area' },
+  
+    ],
+  });
+  if (!row) return res.status(404).json({ message: 'Receiving stock not found' });
+  res.json({ data: row });
+};
 /**
  * GET /grn/receiving
  * Query params: item_id?, status?, area_id?, grn_id?, q? (rack/position contains)
@@ -51,6 +64,20 @@ if (req.query.item_id) where.item_id = Number(req.query.item_id);
 if (req.query.status) where.status = String(req.query.status);
 if (req.query.area_id) where.location_area_id = Number(req.query.area_id);
 
+
+  // date range on created_at (inclusive)
+  const df = String(req.query.date_from || '').trim();
+  const dt = String(req.query.date_to || '').trim();
+  if (df || dt) {
+    const start = df ? new Date(`${df}T00:00:00.000Z`) : new Date('1970-01-01T00:00:00.000Z');
+    const end   = dt ? new Date(`${dt}T23:59:59.999Z`) : new Date('2999-12-31T23:59:59.999Z');
+    where.created_at = { [Op.between]: [start, end] };
+  }
+
+
+
+
+
 const include = [
   {
     model: GrnLine,
@@ -60,9 +87,18 @@ const include = [
     where: req.query.grn_id ? { grn_id: Number(req.query.grn_id) } : undefined,
   },
   { model: ReceivingPoint, as: 'location_area' },
-  { model: Product, as: 'item' },
 ];
 
+// free-text filter: match rack_no / position_no
+const q = String(req.query.q || '').trim();
+const nameFilter = q
+  ? {
+      [Op.or]: [
+        { rack_no:     { [Op.like]: `%${q}%` } },
+        { position_no: { [Op.like]: `%${q}%` } },
+      ],
+    }
+  : null;
 const { count, rows } = await StockInReceiving.findAndCountAll({
   where: nameFilter ? { ...where, ...nameFilter } : where,
   include,
@@ -80,7 +116,7 @@ const { count, rows } = await StockInReceiving.findAndCountAll({
  * Body (optional): default_area, default_rack_no, default_position_no
  */
 exports.createFromGrn = async (req, res) => {
-  const grnId = Number(req.params.id || 0);
+  const grnId = Number(req.params.id || req.params.grnId || req.params.grn_id || 0);
   const orgId = req.user?.org_id || null;
   const body = req.body || {};
 
@@ -109,17 +145,45 @@ exports.createFromGrn = async (req, res) => {
         transaction: t,
         lock: t.LOCK.UPDATE,
       });
-      if (existing) {
-        createdOrSkipped.push({ grn_line_id: L.id, skipped: true, id: existing.id });
-        continue;
-      }
+      const override = asBool(body.override_location); // optional flag
+
+if (existing) {
+  const newAreaId = L.receiving_area_id || default_area_id || header.receiving_area_id || null;
+  let changed = false;
+
+  if (newAreaId && (override || !existing.location_area_id)) {
+    existing.location_area_id = newAreaId;
+    changed = true;
+  }
+  if (rack && (override || !existing.rack_no)) {
+    existing.rack_no = rack;
+    changed = true;
+  }
+  if (pos && (override || !existing.position_no)) {
+    existing.position_no = pos;
+    changed = true;
+  }
+
+  if (changed) {
+    existing.updated_at = now();
+    await existing.save({ transaction: t });
+  }
+
+  createdOrSkipped.push({
+    grn_line_id: L.id,
+    id: existing.id,
+    updated: !!changed,
+    skipped: !changed
+  });
+  continue;
+}
 
       
 
 const row = await StockInReceiving.create({
   org_id: orgId,
   grn_line_id: L.id,
-  item_id: L.item_id,
+  item_id: L.item_id || L.variant_id || L.product_id || null,
   accepted_qty: qty,
   location_area_id: L.receiving_area_id || default_area_id || header.receiving_area_id || null,
   rack_no: rack || null,            // remove L.rack_no
