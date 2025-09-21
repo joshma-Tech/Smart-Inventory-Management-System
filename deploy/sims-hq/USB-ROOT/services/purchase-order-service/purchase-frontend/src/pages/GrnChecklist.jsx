@@ -4,6 +4,118 @@ import { useNavigate, useParams } from 'react-router-dom';
  import { ClipboardList, PlayCircle, ArrowLeft, Plus, Upload, Trash2, Save } from 'lucide-react';
 import { getGrn, updateGrnHeader, grnStart, GRN_BASE, grnAttach, updateGrnLine, exportPO, addGrnLine } from '../api.js';
 
+
+// ---- lightweight UI CSS (component-scoped) ----
+const CSS = `
+  .ui-card{
+    border:1px solid #E6E9EE;
+    border-radius:12px;
+    background:#fff;
+    box-shadow:0 6px 22px rgba(2,6,23,.06);
+    margin-bottom:16px;
+  }
+  .ui-card__head{
+  padding:12px 14px;
+  border-bottom:none;             /* no light divider on dark bg */
+  background:#1D2E52;             /* dark black-ish blue */
+  color:#FFFFFF;                  /* text + icons (inherit) go white */
+  font-weight:700;
+  display:flex;align-items:center;gap:8px;
+}
+
+  .ui-field-label{font-size:12px;color:#6B7280;margin-bottom:4px}
+
+   .ui-input{
+  width:100%;
+  max-width:340px;
+  height:52px;              /* was 44px */
+  padding:12px 16px;        /* was 10px 14px */
+  font-size:15px;
+  border-radius:10px;
+  border:1px solid #E6E9EE;
+  background:#fff;
+  outline:none;
+  box-sizing:border-box;
+  transition:border-color .15s, box-shadow .15s;
+}
+  .ui-input:focus{
+    border-color:#94A3B8;
+    box-shadow:0 0 0 4px rgba(79,70,229,.1);
+  }
+  .ui-input--muted{background:#F9FAFB}
+
+    .ui-input-sm{
+  width:100%;
+  max-width:220px;
+  height:44px;              /* was 36px */
+  padding:10px 12px;        /* was 6px 10px */
+  font-size:14.5px;
+  border-radius:10px;
+  box-sizing:border-box;
+}
+
+   .ui-textarea{
+  width:100%;
+  max-width:340px;
+  min-height:140px;         /* was 100px */
+  padding:12px 16px;        /* was 10px 14px */
+  font-size:15px;
+  border-radius:10px;
+  border:1px solid #E6E9EE;
+  background:#fff;
+  outline:none;
+  resize:vertical;
+  box-sizing:border-box;
+  transition:border-color .15s, box-shadow .15s;
+}
+  .ui-textarea:focus{
+    border-color:#94A3B8;
+    box-shadow:0 0 0 4px rgba(79,70,229,.1);
+  }
+
+/* --- Table column separators for the GRN items table --- */
+.grn-table{
+  width:100%;
+  border-collapse: separate;   /* allow per-cell borders */
+  border-spacing: 0;
+  table-layout: auto;
+}
+/* draw the header/body divider */
+.grn-table thead th{
+  border-bottom:1px solid #E6E9EE !important;
+}
+.grn-table tbody tr{
+  border-bottom:1px solid #F3F4F6;
+}
+/* vertical lines */
+.grn-table th,
+.grn-table td{
+  border-right:1px solid #E6E9EE;
+}
+.grn-table th:first-child,
+.grn-table td:first-child{
+  border-left:1px solid #E6E9EE;  /* left edge */
+}
+/* --- Confirm Receiving modal --- */
+.modal-backdrop{
+  position:fixed; inset:0; z-index:100;
+  background:rgba(17,24,39,.45);
+  backdrop-filter:saturate(180%) blur(2px);
+  display:flex; align-items:center; justify-content:center;
+}
+.modal{
+  width:100%; max-width:520px;
+  background:#fff; border-radius:12px;
+  border:1px solid #E6E9EE;
+  box-shadow:0 20px 40px rgba(2,6,23,.12);
+}
+.modal__head{ padding:12px 14px; font-weight:700; border-bottom:1px solid #F3F4F6; }
+.modal__body{ padding:14px; }
+.modal__foot{ padding:12px 14px; border-top:1px solid #F3F4F6; display:flex; justify-content:flex-end; gap:8px; }
+
+`;
+
+
 /* ---------- tiny utils ---------- */
 const pad = (n) => String(n).padStart(2, '0');
 const nowLocalParts = () => {
@@ -57,18 +169,80 @@ const lc = {
   }
 };
 
-/* ---------- suggestion loader (tries backend, falls back to localStorage) ---------- */
+// ---- map kinds to localStorage keys for fallback
+const KIND_TO_KEY = {
+  area: 'sims.grn.receivingAreas',
+  dock: 'sims.grn.dockGates',
+  rack: 'sims.grn.rackNos',
+  position: 'sims.grn.positionNos',
+};
+
+// ---- Receiving Points API discovery + graceful fallback (stops 404 spam)
+const RP_CANDIDATES = [
+  `${GRN_BASE}/receiving-points`,                  // ✅ correct path via gateway → /purchase/grn/receiving-points
+  GRN_BASE.replace(/\/grn$/, '/receiving_points'),
+  GRN_BASE.replace(/\/grn$/, '/receivingPoints'),
+  // (intentionally removed '/purchase/receiving-points')
+];
+
+const RP_OVERRIDE = null; // force discovery so we don’t lock onto a bad base like /purchase/receiving-points
+let RP_BASE = RP_OVERRIDE || null;
+let RP_DISABLED = false;
+
+async function resolveReceivingPointsBase() {
+  if (RP_DISABLED) return null;
+  if (RP_BASE) return RP_BASE;
+
+  for (const base of RP_CANDIDATES) {
+    try {
+      const r = await fetch(`${base}?kind=area`, { credentials: 'include' });
+      if (r.ok || r.status === 405) { // route exists (or method difference)
+        RP_BASE = base;
+        return RP_BASE;
+      }
+    } catch {}
+  }
+  RP_DISABLED = true; // stop future network tries
+  return null;
+}
+
 async function fetchSuggestions(kind) {
-  try {
-    const r = await fetch(`${GRN_BASE}/receiving-points?kind=${encodeURIComponent(kind)}`, { credentials: 'include' });
-    if (r.ok) {
-      const json = await r.json();
-      const arr = Array.isArray(json?.data) ? json.data : (Array.isArray(json) ? json : []);
-      const names = arr.map((x) => String(x?.name ?? x).trim()).filter(Boolean);
-      return Array.from(new Set(names));
-    }
-  } catch {}
-  return lc.get(kind === 'area' ? 'sims.grn.receivingAreas' : 'sims.grn.dockGates', []);
+  const base = await resolveReceivingPointsBase();
+  if (base) {
+    try {
+      const r = await fetch(`${base}?kind=${encodeURIComponent(kind)}`, { credentials: 'include' });
+      if (r.ok) {
+        const json = await r.json().catch(() => ({}));
+        const arr = Array.isArray(json?.data) ? json.data : (Array.isArray(json) ? json : []);
+        const names = arr.map((x) => String(x?.name ?? x).trim()).filter(Boolean);
+        return Array.from(new Set(names));
+      }
+    } catch {}
+  }
+  // fallback: local suggestions (no network)
+  return lc.get(KIND_TO_KEY[kind] || 'sims.grn.misc', []);
+}
+
+async function createReceivingPoint(kind, name) {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return false;
+
+  const base = await resolveReceivingPointsBase();
+  if (base) {
+    try {
+      const r = await fetch(base, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, name: trimmed }),
+      });
+      if (r.ok) return true;
+    } catch {}
+  }
+
+  // No API? Save to local cache so the UI still works.
+  lc.add(KIND_TO_KEY[kind] || 'sims.grn.misc', trimmed);
+  return true;
 }
 
 
@@ -96,7 +270,7 @@ function ComboInput({ value, onChange, placeholder, suggestions = [], disabled }
   }, [value, suggestions]);
 
   return (
-    <div ref={rootRef} style={{ position: 'relative' }}>
+    <div ref={rootRef} style={{ position: 'relative', display:'inline-block', width:'100%', maxWidth:'340px' }}>
       <input
         disabled={disabled}
         value={value || ''}
@@ -104,7 +278,7 @@ function ComboInput({ value, onChange, placeholder, suggestions = [], disabled }
         onFocus={()=>setOpen(true)}
         onKeyDown={(e)=>{ if (e.key === 'Enter') { setOpen(false); } }}
         placeholder={placeholder}
-        style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
+       className="ui-input"
       />
       {open && filtered.length > 0 && !disabled && (
         <div style={{
@@ -138,9 +312,17 @@ const S = {
   head: { padding: 10, borderBottom: '1px solid #F3F4F6', display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 },
   body: { padding: 10 },
   small: { fontSize: 12, color: '#6B7280' },
-  row: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 },
-  row3: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 8 },
-  inline: { display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 },
+   row:  { display:'grid', gridTemplateColumns:'repeat(2, 340px)', gap:12, marginBottom:8, justifyContent:'start', alignItems:'start' },
+      row3: { display:'grid', gridTemplateColumns:'repeat(3, 340px)', gap:12, marginBottom:8, justifyContent:'start', alignItems:'start' },
+      row5: {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(5, 340px)',
+  gap: 12,
+  marginBottom: 8,
+  justifyContent: 'start',
+  alignItems: 'start',
+},
+   inline: { display:'grid', gridTemplateColumns:'minmax(0, 340px) auto', gap:8 },
   btn: { padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700 },
   primary: { padding: '10px 14px', borderRadius: 8, border: 'none', background: '#4F46E5', color: '#fff', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700 },
   addBtn: { padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#F9FAFB', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 },
@@ -162,6 +344,8 @@ const mediaStreamBase = GRN_BASE.replace(/\/grn$/, '/media-grn'); // GET /purcha
 const grnUploadURL = (grnId) =>
   GRN_BASE.replace(/\/purchase\/grn$/, `/purchase/media/upload-grn?grnId=${encodeURIComponent(grnId)}`);
 const grnMediaURL = (key) => `${mediaStreamBase}/${encodeURIComponent(key)}`;
+
+
 
 
 // ---- API: get existing GRN lines (for resume) ----
@@ -232,6 +416,87 @@ const setFieldRef = (id, key) => (el) => {
 };
 const seededOnceRef = useRef(false);
 const receiverNameRef = useRef(null);
+
+// Confirm Receiving modal state
+const [confirmOpen, setConfirmOpen] = useState(false);
+const [putawayArea, setPutawayArea] = useState(''); // defaulted when opening modal
+const [putawayRack, setPutawayRack] = useState('');
+const [putawayPos, setPutawayPos] = useState('');
+const [finalizing, setFinalizing] = useState(false);
+
+// suggestions for rack & position (used in Confirm modal)
+const [rackOpts, setRackOpts] = useState([]);
+const [posOpts, setPosOpts] = useState([]);
+
+// modal: Add buttons enablement
+const canAddPutawayRack = useMemo(() => {
+  const v = String(putawayRack || '').trim();
+  if (!v) return false;
+  return !rackOpts.some((x) => x.toLowerCase() === v.toLowerCase());
+}, [putawayRack, rackOpts]);
+
+const canAddPutawayPos = useMemo(() => {
+  const v = String(putawayPos || '').trim();
+  if (!v) return false;
+  return !posOpts.some((x) => x.toLowerCase() === v.toLowerCase());
+}, [putawayPos, posOpts]);
+
+
+// enable/disable button if nothing accepted yet
+const hasAnyAccepted = useMemo(
+  () => lines.some((l) => Number(l.accepted_qty || 0) > 0),
+  [lines]
+);
+
+// “Add” receiving area inside modal (creates on server like header Add)
+const canAddPutawayArea = useMemo(() => {
+  const v = String(putawayArea || '').trim();
+  if (!v) return false;
+  return !areaOpts.some((x) => x.toLowerCase() === v.toLowerCase());
+}, [putawayArea, areaOpts]);
+
+async function addPutawayArea() {
+  const name = String(putawayArea || '').trim();
+  if (!name) return;
+  await patchHeader({ receiving_area: name });  // same create-as-you-type behavior
+  setPutawayArea(name);
+}
+
+async function openConfirm() {
+  setPutawayArea(areaValue || '');
+  setPutawayRack('');
+  setPutawayPos('');
+  // refresh lists every time the modal opens
+  const [racks, positions] = await Promise.all([
+    fetchSuggestions('rack'),
+    fetchSuggestions('position'),
+  ]);
+  setRackOpts(racks);
+  setPosOpts(positions);
+  setConfirmOpen(true);
+}
+
+async function addPutawayRack() {
+  const name = String(putawayRack || '').trim();
+  if (!name) return;
+  const ok = await createReceivingPoint('rack', name);
+  if (ok) {
+    lc.add(KIND_TO_KEY.rack, name);
+    setRackOpts((x) => Array.from(new Set([name, ...x])));
+    setPutawayRack(name);
+  }
+}
+
+async function addPutawayPos() {
+  const name = String(putawayPos || '').trim();
+  if (!name) return;
+  const ok = await createReceivingPoint('position', name);
+  if (ok) {
+    lc.add(KIND_TO_KEY.position, name);
+    setPosOpts((x) => Array.from(new Set([name, ...x])));
+    setPutawayPos(name);
+  }
+}
 
 
 
@@ -352,6 +617,7 @@ useEffect(() => {
         id: `po-${L.id}`,
         _fromPo: true,
         po_line_id: L.id,
+        item_id: L.variant_id ?? L.product_id ?? L.item_id ?? null,
         po_qty: Number(L.qty || 0),
         received_qty: 0,
         accepted_qty: 0,
@@ -359,6 +625,9 @@ useEffect(() => {
         invoice_item_name: null,
         po_line: {
           id: L.id,
+          variant_id: L.variant_id ?? null,
+    product_id: L.product_id ?? null,
+    item_id: L.item_id ?? null,
           product_name: L.product_name,
           item_name: L.item_name,
           description: L.description,
@@ -610,11 +879,19 @@ async function saveLineField(line, patch, opts = {}) {
       
       // read current open state (may still be false if called in same tick)
       const wasOpen = isOpen(line.id) || openAfterCreate;
+       // try to carry a concrete item_id when creating the real GRN line
+     const itemIdGuess =
+        line.item_id ??
+        line.po_line?.variant_id ??
+        line.po_line?.product_id ??
+        line.po_line?.item_id ??
+        null;
 
       const body = {
         po_line_id: line.po_line_id,
         po_qty: line.po_qty,
         invoice_item_name: (line.invoice_item_name ?? null),
+         ...(itemIdGuess ? { item_id: itemIdGuess } : {}),
         ...patch,
       };
 
@@ -651,7 +928,17 @@ async function saveLineField(line, patch, opts = {}) {
     }
 
     // existing GRN line
-    const updated = await updateGrnLine(grnId, line.id, patch);
+       const itemIdGuess =
+      line.item_id ??
+      line.po_line?.variant_id ??
+      line.po_line?.product_id ??
+      line.po_line?.item_id ??
+      null;
+    const patchWithItem =
+      (!('item_id' in patch) && !line.item_id && itemIdGuess)
+        ? { ...patch, item_id: itemIdGuess }
+        : patch;
+    const updated = await updateGrnLine(grnId, line.id, patchWithItem);
     const real = updated?.data ?? updated ?? {};
     updLineLocal(line.id, {
       ...real,
@@ -681,7 +968,19 @@ async function uploadLinePhotos(line, files) {
   }
 
   if (line._fromPo) {
-    const created = await addGrnLine(grnId, { po_line_id: line.po_line_id, po_qty: line.po_qty, photos: newKeys });
+      const itemIdGuess =
+      line.item_id ??
+      line.po_line?.variant_id ??
+      line.po_line?.product_id ??
+      line.po_line?.item_id ??
+      null;
+    const created = await addGrnLine(grnId, {
+      po_line_id: line.po_line_id,
+      po_qty: line.po_qty,
+      photos: newKeys,
+      ...(itemIdGuess ? { item_id: itemIdGuess } : {}),
+    });
+   
     const real = created?.data ?? created;
     setLines((ls) => ls.map((l) => (l.id === line.id ? real : l)));
     return;
@@ -754,6 +1053,78 @@ async function saveLineAll(line) {
     alert(e?.message || 'Save failed');
   }
 }
+
+async function finalizeReceiving() {
+  if (finalizing) return;
+    if (!putawayArea.trim() || !putawayRack.trim() || !putawayPos.trim()) {
+    alert('Receiving Area, Rack No. and Position No. are all required.');
+    return;
+  }
+  setFinalizing(true);
+  try {
+    // 0) Persist any open row edits so accepted_qty is up-to-date
+    for (const id of Array.from(expanded)) {
+      const ln = lines.find((l) => l.id === id);
+      if (ln) { try { await saveLineAll(ln); } catch {} }
+    }
+
+    // 1) Ensure header is marked Received (create-from-grn requires it)
+    const iso = localDateTimeToISO(recDate, recTime);
+    const rxName = (receiverNameRef.current?.value || '').trim();
+await patchHeader({
+     receiving_area: areaValue || putawayArea || null,
+      dock_gate: dockValue || null,
+      receiver_name: rxName || null,
+      ...(iso ? { received_at: iso } : {}),
+    });
+
+
+      // 1) finalize the GRN -> sets status to Received server-side
+   const fin = await fetch(`${GRN_BASE}/${encodeURIComponent(grnId)}/finalize`, {
+     method: 'POST',
+     credentials: 'include',
+     headers: { 'Content-Type': 'application/json' },
+     body: JSON.stringify({})   // include notes if your API supports it
+  });
+   if (!fin.ok) {
+     throw new Error(await fin.text().catch(()=>'Failed to finalize GRN'));
+   }
+
+    // 2) Create StockInReceiving rows with default location
+     const payload = {
+   default_area: putawayArea || areaValue || null,
+   default_rack_no: putawayRack,
+   default_position_no: putawayPos,
+ };
+
+    const r = await fetch(`${GRN_BASE}/${encodeURIComponent(grnId)}/receiving/create-from-grn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    if (!r.ok) {
+      const txt = await r.text().catch(() => '');
+      throw new Error(txt || 'Failed to create receiving stock');
+    }
+
+
+    setConfirmOpen(false);
+    alert('Receiving confirmed. Items staged into the selected area.');
+    const poId = grn?.po?.id || grn?.po_id;
+    navigate('/grn', {
+      state: { markReceivedForPo: { po_id: poId, received_at: new Date().toISOString() } },
+    });
+  } catch (e) {
+    alert(e?.message || 'Finalize failed');
+  } finally {
+    setFinalizing(false);
+  }
+}
+
+
+
+
 
 
 const saveAndExit = async () => {
@@ -850,14 +1221,16 @@ const prefInvAmt =
    poSnapshot?.grand_total ??
    grn?.po?.grand_total ??
    '');
-  return (
+ return (
+  <>
+    <style>{CSS}</style>
     <div style={S.page}>
       {/* top bar */}
       <div style={S.top}>
         <button style={S.backBtn} onClick={() => navigate('/grn')}>
           <ArrowLeft size={16}/> Back
         </button>
-        <div style={S.title}>GRN Checklist — PO {poLabel} — Box A</div>
+        <div style={S.title}>GRN Checklist — PO {poLabel} </div>
         <div style={{ display: 'flex', gap: 8 }}>
            {editable && (
    <button
@@ -877,333 +1250,334 @@ const prefInvAmt =
       </div>
 
       {/* Box A — Receiving Header */}
-      <div style={S.card}>
-        <div style={S.head}><ClipboardList size={16}/> Receiving Header</div>
+      <div className="ui-card">
+        <div className="ui-card__head"><ClipboardList size={16}/> Receiving</div>
         <div style={S.body}>
           <div style={{ ...S.small, marginBottom: 8 }}>
             Status: <strong>{String(grn?.status || 'draft').toUpperCase()}</strong>
           </div>
 
-          {/* Row 1a: Date + Time (separate) */}
-          <div style={S.row3}>
-            <div>
-              <div style={S.small}>Receiving Date</div>
-              <input
-                type="date"
-                disabled={!editable}
-                value={recDate || ''}
-                onChange={(e) => {
-                  const v = e.target.value; setRecDate(v);
-                  saveReceivedAt(v, recTime);
-                }}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
-              />
-            </div>
-            <div>
-              <div style={S.small}>Receiving Time</div>
-              <input
-                type="time"
-                disabled={!editable}
-                value={recTime || ''}
-                onChange={(e) => {
-                  const v = e.target.value; setRecTime(v);
-                  saveReceivedAt(recDate, v);
-                }}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
-              />
-            </div>
-           <div>
-  <div style={S.small}>Receiver Name</div>
-  <input
-    key={`rx-${grn?.receiver_name ?? ''}`}
-    ref={receiverNameRef}
-    disabled={!editable}
-    defaultValue={grn?.receiver_name ?? userName ?? ''}
-    placeholder="Enter receiver’s name"
-    onBlur={() => {
-      const v = (receiverNameRef.current?.value || '').trim();
-      patchHeader({ receiver_name: v || null });
-    }}
-    style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
-  />
+         {/* Row 1: Date, Time, Receiver, Area, Dock (single line) */}
+<div style={S.row5}>
+  <div>
+    <div style={S.small}>Receiving Date</div>
+    <input
+      type="date"
+      disabled={!editable}
+      value={recDate || ''}
+      onChange={(e) => {
+        const v = e.target.value; setRecDate(v);
+        saveReceivedAt(v, recTime);
+      }}
+      className="ui-input"
+    />
+  </div>
+
+  <div>
+    <div style={S.small}>Receiving Time</div>
+    <input
+      type="time"
+      disabled={!editable}
+      value={recTime || ''}
+      onChange={(e) => {
+        const v = e.target.value; setRecTime(v);
+        saveReceivedAt(recDate, v);
+      }}
+      className="ui-input"
+    />
+  </div>
+
+  <div>
+    <div style={S.small}>Receiver Name</div>
+    <input
+      key={`rx-${grn?.receiver_name ?? ''}`}
+      ref={receiverNameRef}
+      disabled={!editable}
+      defaultValue={grn?.receiver_name ?? userName ?? ''}
+      placeholder="Enter receiver’s name"
+      onBlur={() => {
+        const v = (receiverNameRef.current?.value || '').trim();
+        patchHeader({ receiver_name: v || null });
+      }}
+      className="ui-input"
+    />
+  </div>
+
+  <div>
+    <div style={S.small}>Warehouse / Receiving Area</div>
+    <div style={S.inline}>
+      <ComboInput
+        disabled={!editable}
+        value={areaValue}
+        placeholder="eg. WH-1 / Bay-B"
+        suggestions={areaOpts}
+        onChange={setAreaValue}
+      />
+      <button
+        type="button"
+        disabled={!editable || !canAddArea}
+        onClick={addArea}
+        title={canAddArea ? 'Add to database' : 'Already exists'}
+        style={{ ...S.addBtn, opacity: (!editable || !canAddArea) ? 0.6 : 1 }}
+      >
+        <Plus size={14}/> Add
+      </button>
+    </div>
+  </div>
+
+  <div>
+    <div style={S.small}>Dock / Gate</div>
+    <div style={S.inline}>
+      <ComboInput
+        disabled={!editable}
+        value={dockValue}
+        placeholder="eg. Dock-3"
+        suggestions={dockOpts}
+        onChange={setDockValue}
+      />
+      <button
+        type="button"
+        disabled={!editable || !canAddDock}
+        onClick={addDock}
+        title={canAddDock ? 'Add to database' : 'Already exists'}
+        style={{ ...S.addBtn, opacity: (!editable || !canAddDock) ? 0.6 : 1 }}
+      >
+        <Plus size={14}/> Add
+      </button>
+    </div>
+  </div>
 </div>
-          </div>
-
-          {/* Row 2: Warehouse/Area + Dock/Gate (free-type with suggestions + ADD buttons) */}
-          <div style={S.row}>
-            <div>
-              <div style={S.small}>Warehouse / Receiving Area</div>
-              <div style={S.inline}>
-                <ComboInput
-                  disabled={!editable}
-                  value={areaValue}
-                  placeholder="eg. WH-1 / Bay-B"
-                  suggestions={areaOpts}
-                  onChange={setAreaValue}
-                />
-                <button
-                  type="button"
-                  disabled={!editable || !canAddArea}
-                  onClick={addArea}
-                  title={canAddArea ? 'Add to database' : 'Already exists'}
-                  style={{ ...S.addBtn, opacity: (!editable || !canAddArea) ? 0.6 : 1 }}
-                >
-                  <Plus size={14}/> Add
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <div style={S.small}>Dock / Gate</div>
-              <div style={S.inline}>
-                <ComboInput
-                  disabled={!editable}
-                  value={dockValue}
-                  placeholder="eg. Dock-3"
-                  suggestions={dockOpts}
-                  onChange={setDockValue}
-                />
-                <button
-                  type="button"
-                  disabled={!editable || !canAddDock}
-                  onClick={addDock}
-                  title={canAddDock ? 'Add to database' : 'Already exists'}
-                  style={{ ...S.addBtn, opacity: (!editable || !canAddDock) ? 0.6 : 1 }}
-                >
-                  <Plus size={14}/> Add
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+  </div>
+    </div>
 
       {/* Box B — Supplier Documents (Confirm & Override per field) */}
-      <div style={S.card}>
-        <div style={S.head}><ClipboardList size={16}/> Supplier Documents</div>
+     <div className="ui-card">
+       <div className="ui-card__head"> <ClipboardList size={16}/> Supplier Documents</div>
         <div style={S.body}>
-          {/* Supplier snapshot display */}
-          <div style={S.row}>
-            <div>
-              <div style={S.small}>Supplier Name (from PO)</div>
-              <input
-                readOnly
-                value={grn?.supplier_name || ''}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#F9FAFB' }}
-              />
-              {/* Ask: Is this correct? */}
-              <div style={{ ...S.small, marginTop: 6 }}>Is this correct?</div>
-              <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="radio"
-                    name="ok_sup_name"
-                    disabled={!editable}
-                    checked={okSupName}
-                    onChange={() => setOkSupName(true)}
-                  />
-                  Yes
-                </label>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="radio"
-                    name="ok_sup_name"
-                    disabled={!editable}
-                    checked={!okSupName}
-                    onChange={() => setOkSupName(false)}
-                  />
-                  No
-                </label>
-              </div>
-              {/* If "No", allow override and save to GRN header onBlur */}
-              {!okSupName && (
-                <input
-                  disabled={!editable}
-                  defaultValue={grn?.supplier_name || ''}
-                  placeholder="Enter corrected supplier name"
-                  onBlur={(e) => { const v = e.target.value; if (v) patchHeader({ supplier_name: v }); }}
-                  style={{ width: '100%', marginTop: 6, padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
-                />
-              )}
-            </div>
+{/* Supplier snapshot + invoice (single line) */}
+<div style={S.row5}>
+  {/* Supplier Name (from PO) */}
+  <div>
+    <div style={S.small}>Supplier Name (from PO)</div>
+    <input
+      readOnly
+      value={grn?.supplier_name || ''}
+      className="ui-input ui-input--muted"
+    />
+    <div style={{ ...S.small, marginTop: 6 }}>Is this correct?</div>
+    <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="radio"
+          name="ok_sup_name"
+          disabled={!editable}
+          checked={okSupName}
+          onChange={() => setOkSupName(true)}
+        />
+        Yes
+      </label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="radio"
+          name="ok_sup_name"
+          disabled={!editable}
+          checked={!okSupName}
+          onChange={() => setOkSupName(false)}
+        />
+        No
+      </label>
+    </div>
+    {!okSupName && (
+      <input
+        disabled={!editable}
+        defaultValue={grn?.supplier_name || ''}
+        placeholder="Enter corrected supplier name"
+        onBlur={(e) => { const v = e.target.value; if (v) patchHeader({ supplier_name: v }); }}
+        className="ui-input"
+        style={{ marginTop: 6 }}
+      />
+    )}
+  </div>
 
-            <div>
-              <div style={S.small}>Supplier Address (from PO)</div>
-              <input
-                readOnly
-                value={grn?.supplier_bill_address || ''}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#F9FAFB' }}
-              />
-              <div style={{ ...S.small, marginTop: 6 }}>Is this correct?</div>
-              <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="radio"
-                    name="ok_sup_addr"
-                    disabled={!editable}
-                    checked={okSupAddr}
-                    onChange={() => setOkSupAddr(true)}
-                  />
-                  Yes
-                </label>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="radio"
-                    name="ok_sup_addr"
-                    disabled={!editable}
-                    checked={!okSupAddr}
-                    onChange={() => setOkSupAddr(false)}
-                  />
-                  No
-                </label>
-              </div>
-              {!okSupAddr && (
-                <textarea
-                  disabled={!editable}
-                  defaultValue={grn?.supplier_bill_address || ''}
-                  placeholder="Enter corrected supplier address"
-                  onBlur={(e) => patchHeader({ supplier_bill_address: e.target.value || null })}
-                  rows={3}
-                  style={{ width: '100%', marginTop: 6, padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff', resize: 'vertical' }}
-                />
-              )}
-            </div>
-          </div>
+  {/* Supplier Address (from PO) */}
+  <div>
+    <div style={S.small}>Supplier Address (from PO)</div>
+    <input
+      readOnly
+      value={grn?.supplier_bill_address || ''}
+      className="ui-input ui-input--muted"
+    />
+    <div style={{ ...S.small, marginTop: 6 }}>Is this correct?</div>
+    <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="radio"
+          name="ok_sup_addr"
+          disabled={!editable}
+          checked={okSupAddr}
+          onChange={() => setOkSupAddr(true)}
+        />
+        Yes
+      </label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="radio"
+          name="ok_sup_addr"
+          disabled={!editable}
+          checked={!okSupAddr}
+          onChange={() => setOkSupAddr(false)}
+        />
+        No
+      </label>
+    </div>
+    {!okSupAddr && (
+      <textarea
+        disabled={!editable}
+        defaultValue={grn?.supplier_bill_address || ''}
+        placeholder="Enter corrected supplier address"
+        onBlur={(e) => patchHeader({ supplier_bill_address: e.target.value || null })}
+        rows={3}
+        className="ui-textarea"
+        style={{ marginTop: 6 }}
+      />
+    )}
+  </div>
 
-          {/* Invoice No. / Date / Amount (pre-filled + confirm each) */}
-          <div style={S.row3}>
-            {/* Invoice No. */}
-            <div>
-              <div style={S.small}>Invoice No. (from GRN/PO)</div>
-              <input
-                readOnly
-                 value={prefInvNo}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#F9FAFB' }}
-              />
-              <div style={{ ...S.small, marginTop: 6 }}>Is this correct?</div>
-              <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="radio"
-                    name="ok_inv_no"
-                    disabled={!editable}
-                    checked={okInvNo}
-                    onChange={() => setOkInvNo(true)}
-                  />
-                  Yes
-                </label>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="radio"
-                    name="ok_inv_no"
-                    disabled={!editable}
-                    checked={!okInvNo}
-                    onChange={() => setOkInvNo(false)}
-                  />
-                  No
-                </label>
-              </div>
-              {!okInvNo && (
-  <input
-    disabled={!editable}
-    defaultValue={prefInvNo}
-    placeholder="Enter invoice number"
-                  onBlur={(e) => patchHeader({ invoice_no: e.target.value || null })}
-                  style={{ width: '100%', marginTop: 6, padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
-                />
-              )}
-            </div>
+  {/* Invoice No. */}
+  <div>
+    <div style={S.small}>Invoice No. (from GRN/PO)</div>
+    <input
+      readOnly
+      value={prefInvNo}
+      className="ui-input ui-input--muted"
+    />
+    <div style={{ ...S.small, marginTop: 6 }}>Is this correct?</div>
+    <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="radio"
+          name="ok_inv_no"
+          disabled={!editable}
+          checked={okInvNo}
+          onChange={() => setOkInvNo(true)}
+        />
+        Yes
+      </label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="radio"
+          name="ok_inv_no"
+          disabled={!editable}
+          checked={!okInvNo}
+          onChange={() => setOkInvNo(false)}
+        />
+        No
+      </label>
+    </div>
+    {!okInvNo && (
+      <input
+        disabled={!editable}
+        defaultValue={prefInvNo}
+        placeholder="Enter invoice number"
+        onBlur={(e) => patchHeader({ invoice_no: e.target.value || null })}
+        className="ui-input"
+        style={{ marginTop: 6 }}
+      />
+    )}
+  </div>
 
-            {/* Invoice Date */}
-            <div>
-              <div style={S.small}>Invoice Date (from GRN/PO)</div>
-             <input
-  readOnly
-  value={prefInvDate}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#F9FAFB' }}
-              />
-              <div style={{ ...S.small, marginTop: 6 }}>Is this correct?</div>
-              <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="radio"
-                    name="ok_inv_date"
-                    disabled={!editable}
-                    checked={okInvDate}
-                    onChange={() => setOkInvDate(true)}
-                  />
-                  Yes
-                </label>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="radio"
-                    name="ok_inv_date"
-                    disabled={!editable}
-                    checked={!okInvDate}
-                    onChange={() => setOkInvDate(false)}
-                  />
-                  No
-                </label>
-              </div>
-              {!okInvDate && (
-                <input
-                  type="date"
-                  disabled={!editable}
-                   defaultValue={prefInvDate}
-                  onBlur={(e) => patchHeader({ invoice_date: e.target.value || null })}
-                  style={{ width: '100%', marginTop: 6, padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
-                />
-              )}
-            </div>
+  {/* Invoice Date */}
+  <div>
+    <div style={S.small}>Invoice Date (from GRN/PO)</div>
+    <input
+      readOnly
+      value={prefInvDate}
+      className="ui-input ui-input--muted"
+    />
+    <div style={{ ...S.small, marginTop: 6 }}>Is this correct?</div>
+    <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="radio"
+          name="ok_inv_date"
+          disabled={!editable}
+          checked={okInvDate}
+          onChange={() => setOkInvDate(true)}
+        />
+        Yes
+      </label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="radio"
+          name="ok_inv_date"
+          disabled={!editable}
+          checked={!okInvDate}
+          onChange={() => setOkInvDate(false)}
+        />
+        No
+      </label>
+    </div>
+    {!okInvDate && (
+      <input
+        type="date"
+        disabled={!editable}
+        defaultValue={prefInvDate}
+        onBlur={(e) => patchHeader({ invoice_date: e.target.value || null })}
+        className="ui-input"
+        style={{ marginTop: 6 }}
+      />
+    )}
+  </div>
 
-            {/* Invoice Amount */}
-            <div>
-              <div style={S.small}>Invoice Amount (from GRN/PO)</div>
-              <input
-                readOnly
-                 value={prefInvAmt}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#F9FAFB' }}
-              />
-              <div style={{ ...S.small, marginTop: 6 }}>Is this correct?</div>
-              <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="radio"
-                    name="ok_inv_amt"
-                    disabled={!editable}
-                    checked={okInvAmt}
-                    onChange={() => setOkInvAmt(true)}
-                  />
-                  Yes
-                </label>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <input
-                    type="radio"
-                    name="ok_inv_amt"
-                    disabled={!editable}
-                    checked={!okInvAmt}
-                    onChange={() => setOkInvAmt(false)}
-                  />
-                  No
-                </label>
-              </div>
-              {!okInvAmt && (
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  disabled={!editable}
-                defaultValue={prefInvAmt}
-                  placeholder="0.00"
-                  onBlur={(e) => {
-                    const v = e.target.value;
-                    patchHeader({ invoice_amount: v === '' ? null : Number(v) });
-                  }}
-                  style={{ width: '100%', marginTop: 6, padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
-                />
-              )}
-            </div>
-          </div>
+  {/* Invoice Amount */}
+  <div>
+    <div style={S.small}>Invoice Amount (from GRN/PO)</div>
+    <input
+      readOnly
+      value={prefInvAmt}
+      className="ui-input ui-input--muted"
+    />
+    <div style={{ ...S.small, marginTop: 6 }}>Is this correct?</div>
+    <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="radio"
+          name="ok_inv_amt"
+          disabled={!editable}
+          checked={okInvAmt}
+          onChange={() => setOkInvAmt(true)}
+        />
+        Yes
+      </label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="radio"
+          name="ok_inv_amt"
+          disabled={!editable}
+          checked={!okInvAmt}
+          onChange={() => setOkInvAmt(false)}
+        />
+        No
+      </label>
+    </div>
+    {!okInvAmt && (
+      <input
+        type="number"
+        step="0.01"
+        min="0"
+        disabled={!editable}
+        defaultValue={prefInvAmt}
+        placeholder="0.00"
+        onBlur={(e) => {
+          const v = e.target.value;
+          patchHeader({ invoice_amount: v === '' ? null : Number(v) });
+        }}
+        className="ui-input"
+        style={{ marginTop: 6 }}
+      />
+    )}
+  </div>
+</div>
 
           {/* Delivery Note / E-way Bill (only show if already present) */}
           {(grn?.delivery_note_no || grn?.eway_bill_no) && (
@@ -1215,7 +1589,7 @@ const prefInvAmt =
                     disabled={!editable}
                     defaultValue={grn.delivery_note_no}
                     onBlur={(e)=> patchHeader({ delivery_note_no: e.target.value || null })}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
+                    className="ui-input"
                   />
                 </div>
               )}
@@ -1226,7 +1600,7 @@ const prefInvAmt =
                     disabled={!editable}
                     defaultValue={grn.eway_bill_no}
                     onBlur={(e)=> patchHeader({ eway_bill_no: e.target.value || null })}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
+                    className="ui-input"
                   />
                 </div>
               )}
@@ -1285,7 +1659,7 @@ const prefInvAmt =
               placeholder="Add any notes for receiving…"
               onBlur={(e)=> patchHeader({ notes: e.target.value || null })}
               rows={3}
-              style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff', resize: 'vertical' }}
+              className="ui-textarea"
             />
           </div>
         </div>
@@ -1295,8 +1669,8 @@ const prefInvAmt =
 
 
       {/* Box C — Transport Details */}
-      <div style={S.card}>
-        <div style={S.head}><ClipboardList size={16}/> Transport Details</div>
+      <div className="ui-card">
+        <div className="ui-card__head"><ClipboardList size={16}/> Transport Details</div>
         <div style={S.body}>
           <div style={S.row3}>
             <div>
@@ -1306,7 +1680,7 @@ const prefInvAmt =
                 defaultValue={grn?.vehicle_no || ''}
                 placeholder="e.g. TS09 AB 1234"
                 onBlur={(e)=> patchHeader({ vehicle_no: e.target.value || null })}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
+               className="ui-input"
               />
             </div>
             <div>
@@ -1316,7 +1690,7 @@ const prefInvAmt =
                 defaultValue={grn?.transporter_name || ''}
                 placeholder="Transporter name"
                 onBlur={(e)=> patchHeader({ transporter_name: e.target.value || null })}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
+                className="ui-input"
               />
             </div>
             <div>
@@ -1326,7 +1700,7 @@ const prefInvAmt =
                 defaultValue={grn?.driver_contact || ''}
                 placeholder="Phone"
                 onBlur={(e)=> patchHeader({ driver_contact: e.target.value || null })}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' }}
+                className="ui-input"
               />
             </div>
           </div>
@@ -1403,15 +1777,15 @@ const prefInvAmt =
         </div>
       </div>
 {/* Box D — Item-Level Checklist (Summary + dropdown) */}
-<div style={S.card}>
-  <div style={S.head}><ClipboardList size={16}/> Item-Level Checklist</div>
+<div className="ui-card">
+  <div className="ui-card__head"><ClipboardList size={16}/> Item-Level Checklist</div>
   <div style={S.body}>
     {linesLoading && <div style={S.small}>Loading lines…</div>}
     {linesErr && <div style={{ ...S.small, color: '#B91C1C' }}>{linesErr}</div>}
 
     {!linesLoading && !linesErr && (
       <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table className="grn-table">
           <thead>
             <tr style={{ borderBottom: '1px solid #E6E9EE' }}>
               <th style={{ textAlign: 'left',  padding: 8 }}>Received ✓</th>
@@ -1536,13 +1910,8 @@ const prefInvAmt =
       : Math.max(0, Math.min(10, Number(e.target.value)));
     saveLineField(ln, { quality_score: v });
   }}
-  style={{
-    width: 70,
-    padding: '6px 8px',
-    borderRadius: 6,
-    border: '1px solid #E6E9EE',
-    textAlign: 'center',
-  }}
+  className="ui-input ui-input-sm"
+style={{ width: 70, textAlign: 'center' }}
 />
         </td>
       </tr>
@@ -1584,10 +1953,9 @@ const prefInvAmt =
   disabled={!editable}
   defaultValue={ln.invoice_item_name || ''}
   placeholder="Invoice item name"
-  onBlur={(e) => saveLineField(ln, {
-    invoice_item_name: e.target.value || '',
-  })}
-  style={{ width: '100%', marginTop: 6, padding: '6px 8px', borderRadius: 6, border: '1px solid #E6E9EE' }}
+  onBlur={(e) => saveLineField(ln, { invoice_item_name: e.target.value || '' })}
+  className="ui-input ui-input-sm"
+  style={{ marginTop: 6 }}
 />
                 )}
               </div>
@@ -1595,13 +1963,14 @@ const prefInvAmt =
               <div>
   <div style={{ ...S.small, fontWeight: 600 }}>Color (optional)</div>
   <input
-    ref={setFieldRef(ln.id, 'color')}
-    disabled={!editable}
-    defaultValue={colorVal}
-    placeholder="e.g. Red / Blue"
-    onBlur={(e)=> saveLineField(ln, { color: e.target.value || null })}
-    style={{ width: '100%', marginTop: 6, padding: '6px 8px', borderRadius: 6, border: '1px solid #E6E9EE' }}
-  />
+  ref={setFieldRef(ln.id, 'color')}
+  disabled={!editable}
+  defaultValue={colorVal}
+  placeholder="e.g. Red / Blue"
+  onBlur={(e)=> saveLineField(ln, { color: e.target.value || null })}
+  className="ui-input ui-input-sm"
+  style={{ marginTop: 6, maxWidth: '100%' }}   // keep full width in the 1fr column
+/>
 </div>
 
 
@@ -1624,13 +1993,14 @@ const prefInvAmt =
 </label>
 {!ln.hsn_ok && (
   <input
-    ref={setFieldRef(ln.id, 'invoice_hsn')}
-    disabled={!editable}
-    defaultValue={ln.invoice_hsn_code || ''}
-    placeholder="Enter invoice HSN"
-    onBlur={(e) => saveLineField(ln, { invoice_hsn_code: e.target.value || null })}
-    style={{ width:'100%', marginTop:6, padding:'6px 8px', borderRadius:6, border:'1px solid #E6E9EE' }}
-  />
+  ref={setFieldRef(ln.id, 'invoice_hsn')}
+  disabled={!editable}
+  defaultValue={ln.invoice_hsn_code || ''}
+  placeholder="Enter invoice HSN"
+  onBlur={(e) => saveLineField(ln, { invoice_hsn_code: e.target.value || null })}
+  className="ui-input ui-input-sm"
+  style={{ marginTop: 6 }}
+/>
 )}
 </div>
 
@@ -1647,19 +2017,20 @@ const prefInvAmt =
   />{' '}OK
 </label>
 {!ln.gst_ok && (
-  <input
-    ref={setFieldRef(ln.id, 'invoice_gst')}
-    type="number" min="0" max="100" step="0.01"
-    disabled={!editable}
-    defaultValue={ln.invoice_gst_pct ?? ''}
-    placeholder="Enter invoice GST %"
-    onBlur={(e) => {
-      const v = e.target.value;
-      const num = v === '' ? null : Math.max(0, Math.min(100, Number(v)));
-      saveLineField(ln, { invoice_gst_pct: num });
-    }}
-    style={{ width:'100%', marginTop:6, padding:'6px 8px', borderRadius:6, border:'1px solid #E6E9EE' }}
-  />
+ <input
+  ref={setFieldRef(ln.id, 'invoice_gst')}
+  type="number" min="0" max="100" step="0.01"
+  disabled={!editable}
+  defaultValue={ln.invoice_gst_pct ?? ''}
+  placeholder="Enter invoice GST %"
+  onBlur={(e) => {
+    const v = e.target.value;
+    const num = v === '' ? null : Math.max(0, Math.min(100, Number(v)));
+    saveLineField(ln, { invoice_gst_pct: num });
+  }}
+  className="ui-input ui-input-sm"
+  style={{ marginTop: 6 }}
+/>
 )}
 </div>
 
@@ -1677,7 +2048,7 @@ const prefInvAmt =
   disabled={!editable}
   defaultValue={receivedQty}
   onBlur={(e) => saveLineField(ln, { received_qty: Number(e.target.value || 0) })}
-  style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid #E6E9EE' }}
+ className="ui-input ui-input-sm"
 />
                   </div>
                   <div>
@@ -1690,7 +2061,7 @@ const prefInvAmt =
   disabled={!editable}
   defaultValue={acceptedQty}
   onBlur={(e) => saveLineField(ln, { accepted_qty: Number(e.target.value || 0) })}
-  style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid #E6E9EE' }}
+className="ui-input ui-input-sm"
 />
                   </div>
                 </div>
@@ -1728,7 +2099,7 @@ const prefInvAmt =
           invoice_unit_price: e.target.value === '' ? null : Number(e.target.value),
         })
       }
-      style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid #E6E9EE' }}
+className="ui-input ui-input-sm"
     />
     <div style={{ ...S.small, marginTop: 4 }}>
       PO: {ln?.po_line?.unit_price ?? '-'}
@@ -1795,7 +2166,132 @@ const prefInvAmt =
     )}
   </div>
 </div>
+<div style={{ display:'flex', justifyContent:'flex-end', marginTop: 16 }}>
+  <button
+    type="button"
+    disabled={!editable || !hasAnyAccepted || finalizing}
+    style={{ ...S.primary, background: '#10B981', opacity: (!editable || !hasAnyAccepted || finalizing) ? 0.7 : 1 }}
+    onClick={openConfirm}
+    title={!hasAnyAccepted ? 'Enter accepted qty on at least one line' : 'Confirm receiving and stage stock'}
+  >
+    Confirm Receiving
+  </button>
+</div>
+{confirmOpen && (
+  <div className="modal-backdrop" onClick={() => !finalizing && setConfirmOpen(false)}>
+    <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal__head">Confirm Receiving — Put-away Location</div>
+      <div className="modal__body">
+        <div style={{ ...S.small, marginBottom: 8 }}>
+          Choose the receiving location to stage the accepted items. If the area doesn’t exist, type it and click Add.
+        </div>
+
+        <div style={{ display:'grid', gridTemplateColumns:'1fr', gap:12 }}>
+          <div>
+            <div style={S.small}>Receiving Area</div>
+            <div style={S.inline}>
+              <ComboInput
+                value={putawayArea}
+                onChange={setPutawayArea}
+                placeholder="eg. WH-1 / Bay-B"
+                suggestions={areaOpts}
+                disabled={finalizing}
+              />
+              <button
+                type="button"
+                disabled={finalizing || !canAddPutawayArea}
+                onClick={addPutawayArea}
+                title={canAddPutawayArea ? 'Add to database' : 'Already exists'}
+                style={{ ...S.addBtn, opacity: (finalizing || !canAddPutawayArea) ? 0.6 : 1 }}
+              >
+                <Plus size={14}/> Add
+              </button>
+            </div>
+          </div>
+
+         <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
+  <div>
+    <div style={S.small}>Rack No.</div>
+    <div style={S.inline}>
+      <ComboInput
+        value={putawayRack}
+        onChange={setPutawayRack}
+        placeholder="eg. R-12"
+        suggestions={rackOpts}
+        disabled={finalizing}
+      />
+      <button
+        type="button"
+        disabled={finalizing || !canAddPutawayRack}
+        onClick={addPutawayRack}
+        title={canAddPutawayRack ? 'Add to database' : 'Already exists'}
+        style={{ ...S.addBtn, opacity: (finalizing || !canAddPutawayRack) ? 0.6 : 1 }}
+      >
+        <Plus size={14}/> Add
+      </button>
+    </div>
+  </div>
+
+  <div>
+    <div style={S.small}>Position No.</div>
+    <div style={S.inline}>
+      <ComboInput
+        value={putawayPos}
+        onChange={setPutawayPos}
+        placeholder="eg. P-07"
+        suggestions={posOpts}
+        disabled={finalizing}
+      />
+      <button
+        type="button"
+        disabled={finalizing || !canAddPutawayPos}
+        onClick={addPutawayPos}
+        title={canAddPutawayPos ? 'Add to database' : 'Already exists'}
+        style={{ ...S.addBtn, opacity: (finalizing || !canAddPutawayPos) ? 0.6 : 1 }}
+      >
+        <Plus size={14}/> Add
+      </button>
+    </div>
+  </div>
+</div>
+
+
+
+         
+        </div>
+      </div>
+
+      <div className="modal__foot">
+        <button
+          type="button"
+          style={S.btn}
+          disabled={finalizing}
+          onClick={() => setConfirmOpen(false)}
+        >
+          Cancel
+        </button>
+        <button
+  type="button"
+  style={{ ...S.primary, opacity: finalizing ? 0.8 : 1 }}
+  disabled={finalizing || !putawayArea.trim() || !putawayRack.trim() || !putawayPos.trim()}
+  onClick={finalizeReceiving}
+  title={
+    !putawayArea.trim() || !putawayRack.trim() || !putawayPos.trim()
+      ? 'Select/enter Area, Rack No. and Position No.'
+      : 'Confirm and stage stock'
+  }
+>
+  {finalizing ? 'Confirming…' : 'Confirm Receiving'}
+</button>
+      </div>
+    </div>
+  </div>
+)}
+
+
+
       
-    </div>      
+    </div>
+  </>
   );
 }

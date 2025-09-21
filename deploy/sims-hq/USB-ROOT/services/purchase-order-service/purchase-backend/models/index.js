@@ -4,29 +4,23 @@ const { Sequelize, DataTypes } = require('sequelize');
 const cfg = require('../config/config.json')[process.env.NODE_ENV || 'development'];
 
 const sequelize = new Sequelize(cfg.database, cfg.username, cfg.password, cfg);
-
-// Helper: load model whether it exports a factory or an instance
-function loadModel(path) {
-  const mod = require(path);
-  return (typeof mod === 'function') ? mod(sequelize, DataTypes) : mod;
-}
-
 const db = { sequelize, Sequelize };
 
-/* -------- Purchase Order models -------- */
-db.PurchaseOrder           = loadModel('./purchaseorder');
-db.PurchaseOrderLine       = loadModel('./purchaseorderline');
-db.PurchaseOrderCharge     = loadModel('./purchaseordercharge');
-db.PurchaseOrderAttachment = loadModel('./purchaseorderattachment');
-db.PurchaseOrderTaxBreakup = loadModel('./purchaseordertaxbreakup');
+// Purchase Order models
+db.PurchaseOrder            = require('./purchaseorder')(sequelize, DataTypes);
+db.PurchaseOrderLine        = require('./purchaseorderline')(sequelize, DataTypes);
+db.PurchaseOrderCharge      = require('./purchaseordercharge')(sequelize, DataTypes);
+db.PurchaseOrderAttachment  = require('./purchaseorderattachment')(sequelize, DataTypes);
+db.PurchaseOrderTaxBreakup  = require('./purchaseordertaxbreakup')(sequelize, DataTypes);
 
-/* -------- GRN / Receiving models -------- */
-db.GrnHeader        = loadModel('./grnheader');        // file: models/grnheader.js
-db.GrnLine          = loadModel('./grnline');          // file: models/grnline.js
-db.ReceivingPoint   = loadModel('./receivingpoint');   // file: models/receivingpoint.js
-db.StockInReceiving = loadModel('./stockinreceiving'); // file: models/stockinreceiving.js
+// GRN models
+db.GrnHeader        = require('./grnheader')(sequelize, DataTypes);
+db.GrnLine          = require('./grnline')(sequelize, DataTypes);
+db.ReceivingPoint   = require('./receivingpoint')(sequelize, DataTypes);
+db.StockInReceiving = require('./stockinreceiving')(sequelize, DataTypes);
 
-// Run associations if defined on models
-Object.values(db).forEach((m) => m && m.associate && m.associate(db));
+// Run associations if defined
+Object.values(db).forEach(m => m && m.associate && m.associate(db));
+
 
 module.exports = db;

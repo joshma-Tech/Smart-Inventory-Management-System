@@ -296,6 +296,30 @@ router.post(
   }
 );
 
+
+router.get(
+  '/grn/receiving-points',
+  authenticate,
+  checkPermission('grn.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/grn/receiving-points', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+router.post(
+  '/grn/receiving-points',
+  authenticate,
+  checkPermission('grn.edit'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.post('/grn/receiving-points', req.body, fwd(req))
+    );
+  }
+);
+
+
 // Read one (header + lines + summary)
 router.get(
   '/grn/:id',
@@ -461,5 +485,12 @@ router.post(
     await handle(res, () => client.post(`/grn/receiving/${req.params.id}/move`, req.body, fwd(req)));
   }
 );
+
+
+
+
+
+
+
 
 export default router;

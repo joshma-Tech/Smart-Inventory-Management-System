@@ -82,8 +82,8 @@ exports.addLine = async (req, res) => {
   await sequelize.transaction(async (t) => {
     const header = await loadEditableHeader(grnId, t);
 
-    const po_line_id = body.po_line_id ? Number(body.po_line_id) : null;
-    const item_id    = body.item_id ? Number(body.item_id) : null;
+const po_line_id = body.po_line_id ? Number(body.po_line_id) : null;
+    let   item_id    = body.item_id ? Number(body.item_id) : null;
     if (!po_line_id && !item_id) {
       const e = new Error('Provide either po_line_id or item_id');
       e.status = 400; throw e;
@@ -91,10 +91,16 @@ exports.addLine = async (req, res) => {
 
     // Optional snapshot from PO
     let po_qty = null;
-    if (po_line_id) {
+     if (po_line_id) {
       const poLine = await PurchaseOrderLine.findByPk(po_line_id, { transaction: t });
-      if (poLine) po_qty = toNum(poLine.qty, null);
+      if (poLine) {
+        po_qty = toNum(poLine.qty, null);
+        // derive product/variant as the item for this GRN line
+        if (!item_id) item_id = poLine.variant_id ?? poLine.product_id ?? null;
+      }
     }
+    // must have a concrete item_id by now
+    if (!item_id) { const e = new Error('Cannot determine item_id'); e.status = 400; throw e; }
     if (body.po_qty != null) po_qty = toNum(body.po_qty, po_qty ?? 0);
 
     // Quantities
@@ -112,7 +118,7 @@ exports.addLine = async (req, res) => {
       org_id: orgId,
       grn_id: header.id,
       po_line_id,
-      item_id,
+  item_id,
 
       invoice_item_name: cleanStr(body.invoice_item_name) || null,
 
@@ -231,6 +237,19 @@ exports.updateLine = async (req, res) => {
     if (Object.prototype.hasOwnProperty.call(body, 'reject_reason')) {
       line.reject_reason = cleanStr(body.reject_reason) || null;
     }
+
+
+   // allow setting item_id, and backfill from PO line if still missing
+    if (Object.prototype.hasOwnProperty.call(body, 'item_id')) {
+      line.item_id = body.item_id ? Number(body.item_id) : null;
+    }
+    if (!line.item_id && line.po_line_id) {
+      const pol = await PurchaseOrderLine.findByPk(line.po_line_id, { transaction: t });
+      if (pol) line.item_id = pol.variant_id ?? pol.product_id ?? line.item_id;
+    }
+
+
+
 
     line.updated_at = now();
     await line.save({ transaction: t });

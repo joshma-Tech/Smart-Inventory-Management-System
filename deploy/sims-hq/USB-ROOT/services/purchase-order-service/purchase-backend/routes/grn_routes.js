@@ -44,7 +44,13 @@ router.post('/:id/lines',             Lines.addLine);
 router.put('/:id/lines/:lineId',      Lines.updateLine);
 router.delete('/:id/lines/:lineId',   Lines.removeLine);
 
-
+// routes/grn_routes.js
+router.post('/receiving-points', async (req, res) => {
+  // TODO: validate + save to ReceivingPoint table
+  const { kind, name } = req.body || {};
+  if (!name) return res.status(400).json({ message: 'name required' });
+  res.json({ ok: true, data: { id: Date.now(), kind, name } });
+});
 
 module.exports = router;
 

@@ -9,7 +9,6 @@ const {
   GrnLine,
   ReceivingPoint,
   StockInReceiving,
-  Product,
 } = db;
 
 const now = () => new Date();
@@ -44,7 +43,7 @@ exports.getOne = async (req, res) => {
     include: [
       { model: GrnLine, as: 'grn_line', include: [{ model: GrnHeader, as: 'grn' }] },
       { model: ReceivingPoint, as: 'location_area' },
-      { model: Product, as: 'item' },
+  
     ],
   });
   if (!row) return res.status(404).json({ message: 'Receiving stock not found' });
@@ -74,7 +73,6 @@ const include = [
     where: req.query.grn_id ? { grn_id: Number(req.query.grn_id) } : undefined,
   },
   { model: ReceivingPoint, as: 'location_area' },
-  { model: Product, as: 'item' },
 ];
 
 // free-text filter: match rack_no / position_no

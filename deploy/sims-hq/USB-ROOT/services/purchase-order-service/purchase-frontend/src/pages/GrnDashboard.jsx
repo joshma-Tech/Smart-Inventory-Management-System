@@ -136,6 +136,7 @@ export default function GrnDashboard() {
     { key: 'past',      label: 'Past (Overdue)' },
     { key: 'inprogress',label: 'In-Progress' },
     { key: 'received',  label: 'Received Today' },
+    { key: 'received_all', label: 'Confirmed Receiving' },
     { key: 'cancelled', label: 'Cancelled Today' },
   ];
 const [activeMetric, setActiveMetric] = useState(
@@ -194,26 +195,41 @@ const loadAll = useCallback(async () => {
         cancelled_at: r.cancelled_at,
         started_at: r.started_at || r.start_time,
       }));
-
-    // Overlay 1: what Checklist sent back
+    // Overlay 1: what Checklist sent back (resume)
     const overlay = (location.state && location.state.forceGrnForPo) || {};
+    // Overlay 2: coming back after Confirm Receiving
+    const mark = (location.state && location.state.markReceivedForPo) || null;
     // Overlay 2: what we already knew before this reload
     const prevMap = lastKnownGrnsRef.current || {};
 
     const withOverlay = data.map((r) => {
-  const pid = String(r.po_id ?? r.id ?? r.key ?? '');
-  const overlayGrn =
-    (overlay && String(overlay.po_id) === pid) ? overlay.grn_id : undefined;
-  const prevMap = lastKnownGrnsRef.current || {};
-  const persisted = grnMap.load()[pid];
-  return {
-    ...r,
-    grn_id: overlayGrn ?? persisted ?? prevMap[pid] ?? r.grn_id,
-  };
-});
+      const pid = String(r.po_id ?? r.id ?? r.key ?? '');
+      const overlayGrn =
+        (overlay && String(overlay.po_id) === pid) ? overlay.grn_id : undefined;
+      const persisted = grnMap.load()[pid];
+      const prevMapLocal = lastKnownGrnsRef.current || {};
+      const markedReceived =
+        (mark && String(mark.po_id) === pid)
+          ? (mark.received_at || new Date().toISOString())
+          : undefined;
+      return {
+        ...r,
+        grn_id: overlayGrn ?? persisted ?? prevMapLocal[pid] ?? r.grn_id,
+        // <-- this makes it show as Received immediately
+        received_at: markedReceived ?? r.received_at,
+      };
+    });
+
 
     setAllRows(withOverlay);
     setPage(1);
+
+    // If we just confirmed receiving, clean up and jump to the "Received Today" tab
+    if (mark?.po_id) {
+      grnMap.remove(mark.po_id);
+      setActiveMetric('received');
+      localStorage.setItem('sims.grn.metric', 'received');
+    }
 
     // cleanup: drop persisted mapping for POs that are completed
 try {
@@ -227,7 +243,7 @@ try {
 } catch {}
 
     // Clear the one-time overlay so it doesn't reapply
-    if (overlay?.po_id && overlay?.grn_id) {
+     if ((overlay?.po_id && overlay?.grn_id) || mark?.po_id) {
       try { navigate('/grn', { replace: true, state: {} }); } catch {}
     }
   } catch (e) {
@@ -267,8 +283,12 @@ useEffect(() => {
   }, []);
 
   const recomputeMetrics = useCallback((source) => {
-    const counts = { today:0, tomorrow:0, upcoming:0, past:0, inprogress:0, received:0, cancelled:0 };
-    source.forEach((r)=>{ const b = bucketOf(r); if (counts[b] != null) counts[b]++; });
+    const counts = { today:0, tomorrow:0, upcoming:0, past:0, inprogress:0, received:0, cancelled:0, received_all:0 };
+    source.forEach((r)=>{ 
+      const b = bucketOf(r); 
+      if (counts[b] != null) counts[b]++; 
+      if (r.received_at) counts.received_all++;
+    });
     setMetrics({
       to_receive_today: counts.today,
       to_receive_tomorrow: counts.tomorrow,
@@ -276,6 +296,7 @@ useEffect(() => {
       past_overdue: counts.past, 
       in_progress: counts.inprogress,
       received_today: counts.received,
+      received_all: counts.received_all,
       cancelled_today: counts.cancelled,
     });
   }, [bucketOf]);
@@ -300,19 +321,23 @@ useEffect(() => {
       });
     }
 
-    // metric filter
-    list = list.filter((r) => {
-      const b = bucketOf(r);
-      return (
-        (activeMetric==='today'     && b==='today')     ||
-        (activeMetric==='tomorrow'  && b==='tomorrow')  ||
-        (activeMetric==='upcoming'  && b==='upcoming')  ||
-        (activeMetric==='past'      && b==='past')      || 
-        (activeMetric==='inprogress'&& b==='inprogress')||
-        (activeMetric==='received'  && b==='received')  ||
-        (activeMetric==='cancelled' && b==='cancelled')
-      );
-    });
+        // metric filter
+    if (activeMetric === 'received_all') {
+      list = list.filter((r) => !!r.received_at);
+    } else {
+      list = list.filter((r) => {
+        const b = bucketOf(r);
+        return (
+          (activeMetric==='today'     && b==='today')     ||
+          (activeMetric==='tomorrow'  && b==='tomorrow')  ||
+          (activeMetric==='upcoming'  && b==='upcoming')  ||
+          (activeMetric==='past'      && b==='past')      || 
+         (activeMetric==='inprogress'&& b==='inprogress')||
+          (activeMetric==='received'  && b==='received')  ||
+          (activeMetric==='cancelled' && b==='cancelled')
+        );
+      });
+    }
 
     // sort by required_by_date asc for nicer view
     list.sort((a,b)=>{
@@ -361,6 +386,30 @@ useEffect(() => {
     try { navigate('/grn', { replace: true, state: {} }); } catch {}
   }
 }, [location.pathname, location.state, navigate]);
+/*
+useEffect(() => {
+  const mark = location.state?.markReceivedForPo;
+  if (location.pathname === '/grn' && mark?.po_id) {
+    const stamp = mark.received_at || new Date().toISOString();
+    setAllRows(prev =>
+      prev.map(r => {
+        const pid = String(r.po_id ?? r.id ?? r.key ?? '');
+        return pid === String(mark.po_id) ? { ...r, received_at: stamp } : r;
+      })
+    );
+    // clear persisted in-progress mapping now that receiving is done
+    grnMap.remove(mark.po_id);
+    // jump to "Received Today"
+    setActiveMetric('received');
+    localStorage.setItem('sims.grn.metric', 'received');
+    try { navigate('/grn', { replace: true, state: {} }); } catch {}
+  }
+}, [location.pathname, location.state, navigate]);
+*/
+
+
+
+
 
   /* ---------- actions ---------- */
 // replace your startGrn with this
@@ -524,6 +573,7 @@ async function startGrn(row) {
                     m.key === 'past'      ? 'past_overdue' :
                     m.key === 'inprogress' ? 'in_progress' :
                     m.key === 'received' ? 'received_today' :
+                    m.key === 'received_all' ? 'received_all' :
                     m.key === 'cancelled' ? 'cancelled_today' : ''
                   ]) || 0;
                 return (
