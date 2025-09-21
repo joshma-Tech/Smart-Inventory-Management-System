@@ -1161,17 +1161,23 @@ await patchHeader({
     try {
       const poId = grn?.po?.id || grn?.po_id;
       if (!poId) throw new Error('PO id missing; cannot start. Use Dashboard.');
-      const started = await grnStart({
+const started = await grnStart({
   po_id: poId,
   receiving_area: areaValue || null,
   dock_gate: dockValue || null,
- receiver_name: (receiverNameRef.current?.value || userName || '').trim() || null,
+  receiver_name: (receiverNameRef.current?.value || userName || '').trim() || null,
   docs_complete: grn?.docs_complete ?? false,
   notes: grn?.notes || null,
 });
-      const newId = started?.id || started?.grn_id;
-      if (!newId) throw new Error('No GRN id returned from /grn/start');
-      navigate(`/grn/${newId}/checklist`);
+
+const newId =
+  started?.id ??
+  started?.grn_id ??
+  started?.data?.id ??
+  started?.data?.grn_id;
+
+if (!newId) throw new Error('No GRN id returned from /grn/start');
+navigate(`/grn/${newId}/checklist`);
     } catch (e) {
       alert(e?.message || 'Cannot start GRN here. Use Dashboard → Start.');
     }

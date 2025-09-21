@@ -10,10 +10,11 @@ const PurchaseOrder =
   db.PurchaseOrder || db.PurchaseOrders || db.purchaseOrders; // pick the one that exists
 
 /* ---------- date helpers (DATEONLY-safe) ---------- */
+const pad = (n) => String(n).padStart(2, '0');
 const isoDay = (d) => {
   const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x.toISOString().slice(0, 10); // 'YYYY-MM-DD'
+  // return LOCAL YYYY-MM-DD (avoid UTC shift)
+  return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
 };
 
 function dayRange(view) {
@@ -23,9 +24,10 @@ function dayRange(view) {
   const t7 = isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7));
 
   switch (String(view).toLowerCase()) {
-    case 'today':     return { from: t0, to: t0 };
-    case 'tomorrow':  return { from: t1, to: t1 };
-    case 'upcoming7': return { from: t0, to: t7 };
+    case 'today':       return { from: t0, to: t0 };
+    case 'tomorrow':    return { from: t1, to: t1 };
+    case 'upcoming':
+    case 'upcoming7':   return { from: t0, to: t7 };
     default:          return null;
   }
 }
@@ -82,9 +84,10 @@ exports.metrics = async (_req, res) => {
     PurchaseOrder.count({ where: poBucket(today) }),
     PurchaseOrder.count({ where: poBucket(tomorrow) }),
     PurchaseOrder.count({ where: poBucket(upcoming7) }),
-    GrnHeader.count({ where: { status: 'In-Progress' } }),
+     GrnHeader.count({ where: { status: { [Op.in]: ['In-Progress', 'In Progress'] } } }),
     GrnHeader.count({ where: { status: 'Received', received_at: { [Op.between]: [t0, t1] } } }),
-    GrnHeader.count({ where: { status: 'Cancelled', updated_at: { [Op.between]: [t0, t1] } } }),
+    // prefer cancelled_at over updated_at so unrelated edits don't inflate the metric
+   GrnHeader.count({ where: { status: 'Cancelled', cancelled_at: { [Op.between]: [t0, t1] }} }),
   ]);
 
   res.json({
@@ -152,8 +155,8 @@ exports.list = async (req, res) => {
   const poRows = await PurchaseOrder.findAll({
     where: poWhere,
     order: [
-      // DATEONLY first, then fallback to confirmed_at date
-      [sequelize.literal('COALESCE(`required_by_date`, DATE(`confirmed_at`))'), 'ASC'],
+ // DATEONLY first, then fallback to DATE(confirmed_at)
+      [sequelize.literal('COALESCE(required_by_date, DATE(confirmed_at))'), 'ASC'],
     ],
     limit: size,
     offset: (page - 1) * size,
@@ -161,14 +164,14 @@ exports.list = async (req, res) => {
 
   // --- B) GRNs ---
   const grnWhere = {};
-  if (view === 'inprogress') grnWhere.status = 'In-Progress';
+   if (view === 'inprogress') grnWhere.status = { [Op.in]: ['In-Progress', 'In Progress'] };
   if (view === 'receivedtoday') {
     grnWhere.status = 'Received';
     grnWhere.received_at = { [Op.between]: [startOfDay(), endOfDay()] };
   }
   if (view === 'cancelledtoday') {
     grnWhere.status = 'Cancelled';
-    grnWhere.updated_at = { [Op.between]: [startOfDay(), endOfDay()] };
+    grnWhere.cancelled_at = { [Op.between]: [startOfDay(), endOfDay()] };
   }
   if (dr && !grnWhere.status) {
     // calendar-ish views → include GRNs that started in the window

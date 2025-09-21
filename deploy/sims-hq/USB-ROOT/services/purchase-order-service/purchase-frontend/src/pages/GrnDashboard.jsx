@@ -4,7 +4,7 @@ import { useNavigate, Routes, Route, useLocation } from 'react-router-dom';
 import GrnChecklist from './GrnChecklist.jsx';
 import GrnView from './GrnView.jsx';
 import { Search, PlayCircle, Eye, MoreVertical, AlertTriangle, List } from 'lucide-react';
-import { listPOs, grnStart } from '../api.js';
+import { listPOs, grnStart, getGrnList } from '../api.js';
 
 
 
@@ -128,8 +128,30 @@ export default function GrnDashboard() {
   const [page, setPage] = useState(1);
   const [size] = useState(20);
 
+  // custom date range (filters by required_by_date)
+const [dateFrom, setDateFrom] = useState('');
+const [dateTo, setDateTo] = useState('');
+const clearDates = () => { setDateFrom(''); setDateTo(''); setPage(1); };
+
+// helper: apply date filter on required_by_date (inclusive)
+const filterByDate = useCallback((source) => {
+  if (!dateFrom && !dateTo) return source;
+  return source.filter((r) => {
+    const req = isoDateOnly(r.required_by_date);
+    if (!req) return false;                 // skip if no date when filtering
+    if (dateFrom && req < dateFrom) return false;
+    if (dateTo && req > dateTo) return false;
+    return true;
+  });
+}, [dateFrom, dateTo]);
+
+
+
+
+
   /* ---------- metric filters ---------- */
   const METRICS = [
+    { key: 'all',       label: 'All POs' },            
     { key: 'today',     label: 'To Receive Today' },
     { key: 'tomorrow',  label: 'To Receive Tomorrow' },
     { key: 'upcoming',  label: 'Upcoming (7 days)' },
@@ -146,7 +168,6 @@ const selectMetric = (key) => {
   setActiveMetric(key);
   localStorage.setItem('sims.grn.metric', key);
   setPage(1);
-  applyFilters(allRows);
 };
   const [metrics, setMetrics] = useState({});
 
@@ -220,8 +241,32 @@ const loadAll = useCallback(async () => {
       };
     });
 
+     // Overlay backend GRN state so "Received Today" & "Confirmed Receiving" tabs work after a refresh
+    const [grnTodayRes, grnAllRes] = await Promise.all([
+      getGrnList({ view: 'receivedToday', page: 1, size: 1000 }),
+      getGrnList({ view: 'receivedAll',  page: 1, size: 1000 }),
+    ]);
+    const arrToday = Array.isArray(grnTodayRes?.data) ? grnTodayRes.data : (Array.isArray(grnTodayRes) ? grnTodayRes : []);
+    const arrAll   = Array.isArray(grnAllRes?.data)   ? grnAllRes.data   : (Array.isArray(grnAllRes)   ? grnAllRes   : []);
+    const receivedTodayPOs = new Set(arrToday.filter(x => x.kind === 'GRN').map(x => String(x.po_id)));
+    const receivedAllMap   = new Map(arrAll.filter(x => x.kind === 'GRN').map(x => [String(x.po_id), (x.grn_id ?? x.id)]));
 
-    setAllRows(withOverlay);
+    const finalRows = withOverlay.map((r) => {
+      const pid = String(r.po_id ?? r.id ?? r.key ?? '');
+      let next = { ...r };
+      // If backend says "this PO has a received GRN", ensure grn_id is present
+      if (receivedAllMap.has(pid) && !next.grn_id) {
+        next.grn_id = receivedAllMap.get(pid);
+      }
+      // If backend says "received today", stamp a local received_at so it buckets correctly
+      if (receivedTodayPOs.has(pid) && !next.received_at) {
+       next.received_at = new Date().toISOString();
+      }
+     return next;
+    });
+
+
+ setAllRows(finalRows);
     setPage(1);
 
     // If we just confirmed receiving, clean up and jump to the "Received Today" tab
@@ -283,45 +328,48 @@ useEffect(() => {
   }, []);
 
   const recomputeMetrics = useCallback((source) => {
-    const counts = { today:0, tomorrow:0, upcoming:0, past:0, inprogress:0, received:0, cancelled:0, received_all:0 };
-    source.forEach((r)=>{ 
-      const b = bucketOf(r); 
-      if (counts[b] != null) counts[b]++; 
-      if (r.received_at) counts.received_all++;
-    });
-    setMetrics({
-      to_receive_today: counts.today,
-      to_receive_tomorrow: counts.tomorrow,
-      upcoming_7d: counts.upcoming,
-      past_overdue: counts.past, 
-      in_progress: counts.inprogress,
-      received_today: counts.received,
-      received_all: counts.received_all,
-      cancelled_today: counts.cancelled,
-    });
-  }, [bucketOf]);
+  const counts = { today:0, tomorrow:0, upcoming:0, past:0, inprogress:0, received:0, cancelled:0, received_all:0 };
+  source.forEach((r) => {
+    const b = bucketOf(r);
+    if (counts[b] != null) counts[b]++;
+    if (r.received_at) counts.received_all++;
+  });
+  setMetrics({
+    all_total: source.length,                 // ⬅️ NEW
+    to_receive_today: counts.today,
+    to_receive_tomorrow: counts.tomorrow,
+    upcoming_7d: counts.upcoming,
+    past_overdue: counts.past, 
+    in_progress: counts.inprogress,
+    received_today: counts.received,
+    received_all: counts.received_all,
+    cancelled_today: counts.cancelled,
+  });
+}, [bucketOf]);
 
   /* ---------- filtering (search + metric + paginate) ---------- */
-  const applyFilters = useCallback((source) => {
-    let list = source.slice();
+const applyFilters = useCallback((source) => {
+  // start with date range applied
+  let list = filterByDate(source).slice();
 
-    // text search
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      list = list.filter((r) => {
-        const fields = [
-          r.po_number_code,
-          r.local_purchase_po_number,
-          r.po_number,
-          r.po_code,
-          r.supplier_name || r.supplier || r.party_name,
-          r.vehicle_no || ''
-        ].map((x) => String(x || '').toLowerCase());
-        return fields.some((f) => f.includes(q));
-      });
-    }
+  // text search
+  if (search.trim()) {
+    const q = search.trim().toLowerCase();
+    list = list.filter((r) => {
+      const fields = [
+        r.po_number_code,
+        r.local_purchase_po_number,
+        r.po_number,
+        r.po_code,
+        r.supplier_name || r.supplier || r.party_name,
+        r.vehicle_no || ''
+      ].map((x) => String(x || '').toLowerCase());
+      return fields.some((f) => f.includes(q));
+    });
+  }
 
-        // metric filter
+  // metric filter
+  if (activeMetric !== 'all') {                         
     if (activeMetric === 'received_all') {
       list = list.filter((r) => !!r.received_at);
     } else {
@@ -331,34 +379,34 @@ useEffect(() => {
           (activeMetric==='today'     && b==='today')     ||
           (activeMetric==='tomorrow'  && b==='tomorrow')  ||
           (activeMetric==='upcoming'  && b==='upcoming')  ||
-          (activeMetric==='past'      && b==='past')      || 
-         (activeMetric==='inprogress'&& b==='inprogress')||
+          (activeMetric==='past'      && b==='past')      ||
+          (activeMetric==='inprogress'&& b==='inprogress')||
           (activeMetric==='received'  && b==='received')  ||
           (activeMetric==='cancelled' && b==='cancelled')
         );
       });
     }
+  }
 
-    // sort by required_by_date asc for nicer view
-    list.sort((a,b)=>{
-      const da = isoDateOnly(a.required_by_date) || '';
-      const db = isoDateOnly(b.required_by_date) || '';
-      return da.localeCompare(db);
-    });
-
-    // paginate
-    const start = (page - 1) * size;
-    const end   = start + size;
-
-    setTotal(list.length);
-    setRows(list.slice(start, end));
-  }, [activeMetric, bucketOf, page, size, search]);
+  // sort + paginate (unchanged)
+  list.sort((a,b)=>{
+    const da = isoDateOnly(a.required_by_date) || '';
+    const db = isoDateOnly(b.required_by_date) || '';
+    return da.localeCompare(db);
+  });
+  const start = (page - 1) * size;
+  const end   = start + size;
+  setTotal(list.length);
+  setRows(list.slice(start, end));
+}, [activeMetric, bucketOf, page, size, search, filterByDate]);     
 
   useEffect(() => { loadAll(); }, [loadAll]);
   useEffect(() => { recomputeMetrics(allRows); }, [allRows, recomputeMetrics]);
   useEffect(() => { applyFilters(allRows); }, [allRows, applyFilters]);
   useEffect(() => { if (searchOpen) setTimeout(() => searchRef.current?.focus(), 50); }, [searchOpen]);
-
+useEffect(() => {
+  recomputeMetrics(filterByDate(allRows));
+}, [allRows, recomputeMetrics, filterByDate]);
   // UX: close menus on outside click/scroll
   useEffect(() => {
     const close = () => setMenuFor(null);
@@ -370,7 +418,7 @@ useEffect(() => {
 useEffect(() => {
   const f = location.state?.forceGrnForPo;
   if (location.pathname === '/grn' && f?.po_id && f?.grn_id) {
-    setAllRows(prev =>
+     setAllRows(prev =>
       prev.map(r => {
         const pid = String(r.po_id ?? r.id ?? r.key ?? '');
         return pid === String(f.po_id) ? { ...r, grn_id: f.grn_id } : r;
@@ -415,8 +463,12 @@ useEffect(() => {
 // replace your startGrn with this
 async function startGrn(row) {
   try {
-    const { id: grnId, grn_id } = await grnStart({ po_id: row.po_id || row.id || row.key });
-    const id = grnId || grn_id;
+       const resp = await grnStart({ po_id: row.po_id || row.id || row.key });
+    const id =
+      resp?.id ??
+      resp?.grn_id ??
+      resp?.data?.id ??
+     resp?.data?.grn_id;
     if (!id) { alert('GRN id missing from /grn/start'); return; }
 
     // make the row show "Resume" right away
@@ -455,7 +507,7 @@ async function startGrn(row) {
     iconBox: { width: 44, height: 44, borderRadius: 8, border: '1px solid #E6E9EE', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff', cursor: 'pointer' },
 
     /* metrics */
-    metricsRow: { display: 'grid', gridTemplateColumns: 'repeat(7, minmax(160px, 1fr))', gap: 10, marginBottom: 12 },
+   metricsRow: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10, marginBottom: 12 },
     metricCard: (active) => ({
       border: '1px solid #E6E9EE',
       borderRadius: 12,
@@ -543,30 +595,55 @@ async function startGrn(row) {
               </div>
             </div>
 
-            {/* top bar */}
-            <div style={S.topBar}>
-              <div style={S.iconBox} title="Search" onClick={() => setSearchOpen(s => !s)}>
-                <Search size={18} color="#6B7280" />
-              </div>
-              {searchOpen && (
-                <div style={{ minWidth: 420 }}>
-                  <input
-                    ref={searchRef}
-                    placeholder="Search PO # / Supplier / Vehicle…"
-                    value={search}
-                    onChange={(e)=>{ setSearch(e.target.value); setPage(1); }}
-                    style={{ width: 420, padding: '10px 12px', borderRadius: 8, border: '1px solid #E6E9EE' }}
-                  />
-                </div>
-              )}
-              <div style={{ flex: 1 }} />
-            </div>
+           {/* top bar */}
+<div style={S.topBar}>
+  <div style={S.iconBox} title="Search" onClick={() => setSearchOpen(s => !s)}>
+    <Search size={18} color="#6B7280" />
+  </div>
+
+  {searchOpen && (
+    <div style={{ minWidth: 420 }}>
+      <input
+        ref={searchRef}
+        placeholder="Search PO # / Supplier / Vehicle…"
+        value={search}
+        onChange={(e)=>{ setSearch(e.target.value); setPage(1); }}
+        style={{ width: 420, padding: '10px 12px', borderRadius: 8, border: '1px solid #E6E9EE' }}
+      />
+    </div>
+  )}
+
+  {/* ⬇️ NEW: Required By date range */}
+  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <input
+      type="date"
+      value={dateFrom}
+      onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
+      title="Required By: From"
+      style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #E6E9EE' }}
+    />
+    <span>to</span>
+    <input
+      type="date"
+      value={dateTo}
+      onChange={(e) => { setDateTo(e.target.value); setPage(1); }}
+      title="Required By: To"
+      style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #E6E9EE' }}
+    />
+    {(dateFrom || dateTo) && (
+      <button style={S.pagerBtn} onClick={clearDates}>Clear</button>
+    )}
+  </div>
+
+  <div style={{ flex: 1 }} />
+</div>
 
             {/* metrics cards */}
             <div style={S.metricsRow}>
               {METRICS.map(m => {
                 const count =
                   Number(metrics?.[
+                    m.key === 'all'       ? 'all_total' :
                     m.key === 'today' ? 'to_receive_today' :
                     m.key === 'tomorrow' ? 'to_receive_tomorrow' :
                     m.key === 'upcoming' ? 'upcoming_7d' :
