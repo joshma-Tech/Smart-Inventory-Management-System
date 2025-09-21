@@ -3,7 +3,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, Routes, Route, useLocation } from 'react-router-dom';
 import GrnChecklist from './GrnChecklist.jsx';
 import GrnView from './GrnView.jsx';
-import { Search, PlayCircle, Eye, MoreVertical, AlertTriangle, List } from 'lucide-react';
+import { Search, PlayCircle, Eye, MoreVertical, AlertTriangle, List, Boxes } from 'lucide-react';
+import StockInReceiving from './StockInReceiving.jsx';
 import { listPOs, grnStart, getGrnList } from '../api.js';
 
 
@@ -592,6 +593,14 @@ async function startGrn(row) {
                 <button className="reset" style={{ ...S.iconBox, width: 100 }} onClick={loadAll} title="Reload">
                   <List size={16} /> Reload
                 </button>
+                <button
+    className="reset"
+    style={{ ...S.iconBox, width: 180 }}
+    onClick={() => navigate('/grn/receiving')}
+    title="Stock in Receiving"
+  >
+    <Boxes size={16} /> Stock in Receiving
+  </button>
               </div>
             </div>
 
@@ -797,6 +806,7 @@ const chk = r.received_at ? 'received' : ((r.grn_id || r.started_at) ? 'in-progr
       />
 
       {/* child pages that open from the menu buttons */}
+       <Route path="receiving" element={<StockInReceiving />} />
       <Route path=":grnId/checklist" element={<GrnChecklist />} />
       <Route path=":poId/view" element={<GrnView />} />
     </Routes>

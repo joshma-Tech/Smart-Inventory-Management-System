@@ -64,6 +64,20 @@ if (req.query.item_id) where.item_id = Number(req.query.item_id);
 if (req.query.status) where.status = String(req.query.status);
 if (req.query.area_id) where.location_area_id = Number(req.query.area_id);
 
+
+  // date range on created_at (inclusive)
+  const df = String(req.query.date_from || '').trim();
+  const dt = String(req.query.date_to || '').trim();
+  if (df || dt) {
+    const start = df ? new Date(`${df}T00:00:00.000Z`) : new Date('1970-01-01T00:00:00.000Z');
+    const end   = dt ? new Date(`${dt}T23:59:59.999Z`) : new Date('2999-12-31T23:59:59.999Z');
+    where.created_at = { [Op.between]: [start, end] };
+  }
+
+
+
+
+
 const include = [
   {
     model: GrnLine,
@@ -102,7 +116,7 @@ const { count, rows } = await StockInReceiving.findAndCountAll({
  * Body (optional): default_area, default_rack_no, default_position_no
  */
 exports.createFromGrn = async (req, res) => {
-  const grnId = Number(req.params.id || 0);
+  const grnId = Number(req.params.id || req.params.grnId || req.params.grn_id || 0);
   const orgId = req.user?.org_id || null;
   const body = req.body || {};
 
@@ -131,17 +145,45 @@ exports.createFromGrn = async (req, res) => {
         transaction: t,
         lock: t.LOCK.UPDATE,
       });
-      if (existing) {
-        createdOrSkipped.push({ grn_line_id: L.id, skipped: true, id: existing.id });
-        continue;
-      }
+      const override = asBool(body.override_location); // optional flag
+
+if (existing) {
+  const newAreaId = L.receiving_area_id || default_area_id || header.receiving_area_id || null;
+  let changed = false;
+
+  if (newAreaId && (override || !existing.location_area_id)) {
+    existing.location_area_id = newAreaId;
+    changed = true;
+  }
+  if (rack && (override || !existing.rack_no)) {
+    existing.rack_no = rack;
+    changed = true;
+  }
+  if (pos && (override || !existing.position_no)) {
+    existing.position_no = pos;
+    changed = true;
+  }
+
+  if (changed) {
+    existing.updated_at = now();
+    await existing.save({ transaction: t });
+  }
+
+  createdOrSkipped.push({
+    grn_line_id: L.id,
+    id: existing.id,
+    updated: !!changed,
+    skipped: !changed
+  });
+  continue;
+}
 
       
 
 const row = await StockInReceiving.create({
   org_id: orgId,
   grn_line_id: L.id,
-  item_id: L.item_id,
+  item_id: L.item_id || L.variant_id || L.product_id || null,
   accepted_qty: qty,
   location_area_id: L.receiving_area_id || default_area_id || header.receiving_area_id || null,
   rack_no: rack || null,            // remove L.rack_no
