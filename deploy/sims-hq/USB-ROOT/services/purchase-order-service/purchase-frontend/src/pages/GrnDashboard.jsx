@@ -507,6 +507,20 @@ async function startGrn(row) {
 
     iconBox: { width: 44, height: 44, borderRadius: 8, border: '1px solid #E6E9EE', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff', cursor: 'pointer' },
 
+toolbarBtn: {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 10,
+  height: 48,                 // ⬅️ taller button
+  padding: '0 16px',          // ⬅️ a bit more padding
+  border: '1px solid #111827',
+  borderRadius: 10,
+  background: '#111827',      // ⬅️ black background
+  color: '#ffffff',           // ⬅️ white text (icons inherit this)
+  cursor: 'pointer',
+  fontWeight: 700,
+  lineHeight: 1
+},
     /* metrics */
    metricsRow: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10, marginBottom: 12 },
     metricCard: (active) => ({
@@ -590,17 +604,19 @@ async function startGrn(row) {
             <div style={S.headerRow}>
               <div style={S.title}>Goods Receiving (GRN) — Dashboard</div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button className="reset" style={{ ...S.iconBox, width: 100 }} onClick={loadAll} title="Reload">
-                  <List size={16} /> Reload
-                </button>
-                <button
-    className="reset"
-    style={{ ...S.iconBox, width: 180 }}
-    onClick={() => navigate('/grn/receiving')}
-    title="Stock in Receiving"
-  >
-    <Boxes size={16} /> Stock in Receiving
-  </button>
+               <button type="button" className="reset" style={S.toolbarBtn} onClick={loadAll} title="Reload">
+  <List size={18} /> <span>Reload</span>
+</button>
+
+<button
+  type="button"
+  className="reset"
+  style={S.toolbarBtn}
+  onClick={() => navigate('/grn/receiving')}
+  title="Receiving Stock"
+>
+  <Boxes size={18} /> <span>Receiving Stock</span>
+</button>
               </div>
             </div>
 

@@ -424,6 +424,14 @@ const [putawayRack, setPutawayRack] = useState('');
 const [putawayPos, setPutawayPos] = useState('');
 const [finalizing, setFinalizing] = useState(false);
 
+
+// Rejected-qty location (modal)
+const [rejectSame, setRejectSame]   = useState(true);           // ✅ “Same as accepted”
+const [rejectArea, setRejectArea]   = useState('');
+const [rejectRack, setRejectRack]   = useState('');
+const [rejectPos, setRejectPos]     = useState('');
+const [rejectStatus, setRejectStatus] = useState('Blocked');    // or 'Damaged'
+
 // suggestions for rack & position (used in Confirm modal)
 const [rackOpts, setRackOpts] = useState([]);
 const [posOpts, setPosOpts] = useState([]);
@@ -585,6 +593,14 @@ useEffect(() => {
   return () => { alive = false; };
 }, [grn?.po?.id, grn?.po_id, poSnapshot]);
 
+// keep rejected fields in sync when "Same as accepted" is ticked
+useEffect(() => {
+  if (rejectSame) {
+    setRejectArea(putawayArea);
+    setRejectRack(putawayRack);
+    setRejectPos(putawayPos);
+  }
+}, [rejectSame, putawayArea, putawayRack, putawayPos]);
 
 
 /* Load existing GRN lines first (resume), else seed from PO ONCE */
@@ -617,7 +633,7 @@ useEffect(() => {
         id: `po-${L.id}`,
         _fromPo: true,
         po_line_id: L.id,
-        item_id: L.variant_id ?? L.product_id ?? L.item_id ?? null,
+         item_id: L.product_id ?? L.item_id ?? L.variant_id ?? null,
         po_qty: Number(L.qty || 0),
         received_qty: 0,
         accepted_qty: 0,
@@ -880,12 +896,12 @@ async function saveLineField(line, patch, opts = {}) {
       // read current open state (may still be false if called in same tick)
       const wasOpen = isOpen(line.id) || openAfterCreate;
        // try to carry a concrete item_id when creating the real GRN line
-     const itemIdGuess =
-        line.item_id ??
-        line.po_line?.variant_id ??
-        line.po_line?.product_id ??
-        line.po_line?.item_id ??
-        null;
+   const itemIdGuess =
+   line.item_id ??
+   line.po_line?.product_id ??
+   line.po_line?.item_id ??
+   line.po_line?.variant_id ??
+   null;
 
       const body = {
         po_line_id: line.po_line_id,
@@ -928,12 +944,12 @@ async function saveLineField(line, patch, opts = {}) {
     }
 
     // existing GRN line
-       const itemIdGuess =
-      line.item_id ??
-      line.po_line?.variant_id ??
-      line.po_line?.product_id ??
-      line.po_line?.item_id ??
-      null;
+    const itemIdGuess =
+   line.item_id ??
+   line.po_line?.product_id ??
+   line.po_line?.item_id ??
+   line.po_line?.variant_id ??
+    null;
     const patchWithItem =
       (!('item_id' in patch) && !line.item_id && itemIdGuess)
         ? { ...patch, item_id: itemIdGuess }
@@ -1058,6 +1074,17 @@ async function finalizeReceiving() {
   if (finalizing) return;
     if (!putawayArea.trim() || !putawayRack.trim() || !putawayPos.trim()) {
     alert('Receiving Area, Rack No. and Position No. are all required.');
+
+    if (!putawayArea.trim() || !putawayRack.trim() || !putawayPos.trim()) {
+  alert('Receiving Area, Rack No. and Position No. are all required.');
+  return;
+}
+if (!rejectSame) {
+  if (!rejectArea.trim() || !rejectRack.trim() || !rejectPos.trim()) {
+    alert('Rejected location requires Area, Rack and Position.');
+    return;
+  }
+}
     return;
   }
   setFinalizing(true);
@@ -1091,11 +1118,20 @@ await patchHeader({
    }
 
     // 2) Create StockInReceiving rows with default location
-     const payload = {
-   default_area: putawayArea || areaValue || null,
-   default_rack_no: putawayRack,
-   default_position_no: putawayPos,
- };
+     // Include rejected-qty location + status
+const payload = {
+  // accepted location
+  default_area: putawayArea || areaValue || null,
+  default_rack_no: putawayRack,
+  default_position_no: putawayPos,
+
+  // rejected location
+  reject_area: rejectSame ? (putawayArea || areaValue || null) : (rejectArea || null),
+  reject_rack_no: rejectSame ? putawayRack : (rejectRack || null),
+  reject_position_no: rejectSame ? putawayPos : (rejectPos || null),
+  reject_status: rejectStatus,          // 'Blocked' (default) or 'Damaged'
+  override_location: true               // let backend overwrite empty locs if needed
+};
 
     const r = await fetch(`${GRN_BASE}/${encodeURIComponent(grnId)}/receiving/create-from-grn`, {
       method: 'POST',
@@ -2213,6 +2249,90 @@ className="ui-input ui-input-sm"
                 <Plus size={14}/> Add
               </button>
             </div>
+            {/* ===== Rejected Qty — Location & Status ===== */}
+<div style={{ marginTop: 8, padding: 10, border: '1px solid #FECACA', background: '#FFF1F2', borderRadius: 8 }}>
+  <div style={{ ...S.small, fontWeight: 700, color: '#B91C1C', marginBottom: 6 }}>
+    Rejected Qty — Put-away & Status
+  </div>
+
+  {/* Same as accepted */}
+  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+    <input
+      type="checkbox"
+      checked={rejectSame}
+      onChange={(e) => setRejectSame(e.target.checked)}
+      disabled={finalizing}
+      style={S.bigCheck}
+    />
+    Use the same Area / Rack / Position as accepted
+  </label>
+
+  {/* Rejected Area */}
+  <div style={{ marginTop: 6, opacity: rejectSame ? 0.6 : 1 }}>
+    <div style={S.small}>Rejected — Receiving Area</div>
+    <div style={S.inline}>
+      <ComboInput
+        value={rejectArea}
+        onChange={setRejectArea}
+        placeholder="e.g. QA-HOLD"
+        suggestions={areaOpts}
+        disabled={finalizing || rejectSame}
+      />
+      {/* no “Add” button here to keep it simple; reuse the area list */}
+    </div>
+  </div>
+
+  {/* Rejected Rack / Position */}
+  <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12, marginTop: 8, opacity: rejectSame ? 0.6 : 1 }}>
+    <div>
+      <div style={S.small}>Rejected — Rack No.</div>
+      <ComboInput
+        value={rejectRack}
+        onChange={setRejectRack}
+        placeholder="eg. QR-2"
+        suggestions={rackOpts}
+        disabled={finalizing || rejectSame}
+      />
+    </div>
+    <div>
+      <div style={S.small}>Rejected — Position No.</div>
+      <ComboInput
+        value={rejectPos}
+        onChange={setRejectPos}
+        placeholder="eg. QP-5"
+        suggestions={posOpts}
+        disabled={finalizing || rejectSame}
+      />
+    </div>
+  </div>
+
+  {/* Rejected status */}
+  <div style={{ marginTop: 10 }}>
+    <div style={S.small}>Rejected Status</div>
+    <div style={{ display: 'flex', gap: 16, marginTop: 6 }}>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="radio"
+          name="rej_status"
+          checked={rejectStatus === 'Blocked'}
+          onChange={() => setRejectStatus('Blocked')}
+          disabled={finalizing}
+        />
+        Blocked (Hold)
+      </label>
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input
+          type="radio"
+          name="rej_status"
+          checked={rejectStatus === 'Damaged'}
+          onChange={() => setRejectStatus('Damaged')}
+          disabled={finalizing}
+        />
+        Damaged
+      </label>
+    </div>
+  </div>
+</div>
           </div>
 
          <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
