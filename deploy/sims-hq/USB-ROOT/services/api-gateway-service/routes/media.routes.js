@@ -8,7 +8,7 @@ import checkPermission from '../middleware/checkpermission.js';
 
 const router = express.Router();
 
-// S3/MinIO client from ENV
+/* ---------- S3 / MinIO client ---------- */
 const s3 = new S3Client({
   endpoint: process.env.MINIO_ENDPOINT,          // e.g. http://minio:9000
   region: process.env.MINIO_REGION || 'us-east-1',
@@ -19,21 +19,38 @@ const s3 = new S3Client({
   },
 });
 
-const BUCKET = process.env.MINIO_BUCKET;                        // uploads (e.g. product-images)
-const ASSET_BUCKET = process.env.MINIO_ASSET_BUCKET || BUCKET;  // public assets (e.g. product-assets)
-const PO_BUCKET = process.env.MINIO_PO_BUCKET || 'po-attachments';
-const GRN_BUCKET = process.env.MINIO_GRN_BUCKET || 'grn-uploads';
-const ALLOWED = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+/* ---------- buckets & limits ---------- */
+const BUCKET       = process.env.MINIO_BUCKET;                        // product images
+const ASSET_BUCKET = process.env.MINIO_ASSET_BUCKET || BUCKET;        // public assets
+const PO_BUCKET    = process.env.MINIO_PO_BUCKET || 'po-attachments';  // PO attachments
+const GRN_BUCKET   = process.env.MINIO_GRN_BUCKET || 'grn-uploads';   // GRN attachments
 
+// broader set (fix iOS/HEIC + jpg alias)
+const ALLOWED = new Set([
+  'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif',
+  'application/pdf'
+]);
+
+/* ---------- upload middleware (with friendly errors) ---------- */
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 20 * 1024 * 1024 },
+  limits: { fileSize: 20 * 1024 * 1024 }, // 20 MB
   fileFilter: (_req, file, cb) =>
-    ALLOWED.has(file.mimetype) ? cb(null, true) : cb(new Error('Only JPG/PNG/WEBP/PDF allowed')),
+    ALLOWED.has(file.mimetype)
+      ? cb(null, true)
+      : cb(new Error('Only JPG/PNG/WEBP/HEIC/PDF allowed')),
 });
 
+// Wrap to convert Multer errors into 400s instead of 500s
+const parseUpload = (req, res, next) =>
+  upload.single('file')(req, res, (err) => {
+    if (err) return res.status(400).json({ ok: false, message: err.message });
+    next();
+  });
+
+/* ---------- key builders ---------- */
 function makeKey(originalname, buffer) {
-  const ext = (originalname?.split('.').pop() || 'bin').toLowerCase();
+  const ext  = (originalname?.split('.').pop() || 'bin').toLowerCase();
   const hash = crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 16);
   const d = new Date();
   const y = d.getFullYear();
@@ -47,7 +64,6 @@ function makePoKey(poNumber, originalname, buffer) {
   const safe = String(poNumber || 'UNASSIGNED').replace(/[^A-Za-z0-9_\-]/g, '');
   return `purchase-orders/${safe}/${hash}.${ext}`;
 }
-
 function makeGrnKey(grnId, originalname, buffer) {
   const ext  = (originalname?.split('.').pop() || 'bin').toLowerCase();
   const hash = crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 16);
@@ -59,10 +75,10 @@ function makeGrnKey(grnId, originalname, buffer) {
   return `grn/${y}/${m}/${day}/${safe}/${hash}.${ext}`;
 }
 
-/* ========== PUBLIC ASSET READ (no auth) ==========
+/* ---------- PUBLIC ASSET READ (no auth) ----------
    GET /product/media/public/assets/<key>
-   ex: /product/media/public/assets/product/intro/intropage.png
-*/
+   e.g. /product/media/public/assets/product/intro/intropage.png
+--------------------------------------------------- */
 router.get(/^\/media\/public\/assets\/(.+)$/, async (req, res) => {
   try {
     const Key = decodeURIComponent(req.params[0] || '');
@@ -79,12 +95,14 @@ router.get(/^\/media\/public\/assets\/(.+)$/, async (req, res) => {
   }
 });
 
-/* ========== UPLOAD (auth) ========== */
+/* ---------- PRODUCT IMAGE UPLOAD (auth) ----------
+   POST /product/media/upload  (field name: file)
+--------------------------------------------------- */
 router.post(
   '/media/upload',
   authenticate,
   checkPermission('media.upload'),
-  upload.single('file'),
+  parseUpload,
   async (req, res) => {
     try {
       if (!req.file) return res.status(400).json({ ok: false, message: 'file is required' });
@@ -103,15 +121,14 @@ router.post(
       res.status(201).json({ ok: true, key: Key, url: `/product/media/${encodeURIComponent(Key)}` });
     } catch (err) {
       console.error('media.upload error:', err);
-      const msg = err?.message || 'Upload failed';
-      res.status(400).json({ ok: false, message: msg });
+      res.status(400).json({ ok: false, message: err?.message || 'Upload failed' });
     }
   }
 );
 
-/* ========== PROTECTED READ (auth) ==========
-   GET /product/media/<key>  (from uploads bucket)
-*/
+/* ---------- PROTECTED READ (auth) ----------
+   GET /product/media/<key>
+--------------------------------------------------- */
 router.get(
   /^\/media\/(.+)$/,
   authenticate,
@@ -133,12 +150,14 @@ router.get(
   }
 );
 
-// POST /purchase/media/upload?poNumber=PO-123
+/* ---------- PO ATTACHMENT UPLOAD ----------
+   POST /product/media/upload-po?poNumber=PO-123
+--------------------------------------------------- */
 router.post(
   '/media/upload-po',
   authenticate,
   checkPermission('purchase_orders.edit'),
-  upload.single('file'),
+  parseUpload,
   async (req, res) => {
     try {
       if (!req.file) return res.status(400).json({ ok: false, message: 'file is required' });
@@ -159,12 +178,14 @@ router.post(
       res.status(201).json({ ok: true, key: Key, url: `/purchase/media-po/${encodeURIComponent(Key)}` });
     } catch (err) {
       console.error('po.media.upload error:', err);
-      res.status(400).json({ ok: false, message: 'Upload failed' });
+      res.status(400).json({ ok: false, message: err?.message || 'Upload failed' });
     }
   }
 );
 
-// GET /purchase/media-po/<key>
+/* ---------- PO ATTACHMENT READ ----------
+   GET /purchase/media-po/<key>
+--------------------------------------------------- */
 router.get(
   /^\/media-po\/(.+)$/,
   authenticate,
@@ -186,12 +207,14 @@ router.get(
   }
 );
 
-// POST /purchase/media/upload-grn?grnId=123
+/* ---------- GRN ATTACHMENT UPLOAD ----------
+   POST /product/media/upload-grn?grnId=123
+--------------------------------------------------- */
 router.post(
   '/media/upload-grn',
   authenticate,
-  checkPermission('grn.edit'),          // or 'purchase_orders.edit' if you don’t have a GRN permission yet
-  upload.single('file'),
+  checkPermission('grn.edit'), // or 'purchase_orders.edit'
+  parseUpload,
   async (req, res) => {
     try {
       if (!req.file) return res.status(400).json({ ok: false, message: 'file is required' });
@@ -212,17 +235,18 @@ router.post(
       res.status(201).json({ ok: true, key: Key, url: `/purchase/media-grn/${encodeURIComponent(Key)}` });
     } catch (err) {
       console.error('grn.media.upload error:', err);
-      res.status(400).json({ ok: false, message: 'Upload failed' });
+      res.status(400).json({ ok: false, message: err?.message || 'Upload failed' });
     }
   }
 );
 
-
-// GET /purchase/media-grn/<key>
+/* ---------- GRN ATTACHMENT READ ----------
+   GET /purchase/media-grn/<key>
+--------------------------------------------------- */
 router.get(
   /^\/media-grn\/(.+)$/,
   authenticate,
-  checkPermission('grn.view'),          // or 'purchase_orders.view'
+  checkPermission('grn.view'), // or 'purchase_orders.view'
   async (req, res) => {
     try {
       const Key = decodeURIComponent(req.params[0] || '');
@@ -239,6 +263,5 @@ router.get(
     }
   }
 );
-
 
 export default router;
