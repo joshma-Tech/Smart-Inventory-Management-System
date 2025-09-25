@@ -2,6 +2,9 @@ version: "3.9"
 
 services:
 
+
+
+
   #Supplier-backend
   supplier-backend:
     container_name: supplier-backend
@@ -63,12 +66,15 @@ services:
       - user-management-service
       - purchase-backend
       - product-service
+      - inventory-backend 
+
     environment:
       - NODE_ENV=development
       - AUTH_SERVICE_URL=http://auth-login-service:3000
       - USER_MGMT_URL=http://user-management-service:3200
       - PURCHASE_URL=http://purchase-backend:3330
       - PRODUCT_URL=http://product-service:3001  
+      - INVENTORY_URL=http://inventory-backend:3340
       - MINIO_ENDPOINT=http://minio:9000
       - MINIO_ACCESS_KEY=sims
       - MINIO_SECRET_KEY=simssecret
@@ -269,6 +275,46 @@ services:
     networks:
       - sims-network
 
+  inventory-mysql:
+    image: mysql:8.4
+    container_name: inventory-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root9959853311
+      MYSQL_DATABASE: sims_inventory_service    
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: "inventoryservice^9959"
+    ports:
+      - "3317:3306"                               
+    volumes:
+      - inventory-mysql-data:/var/lib/mysql
+    networks:
+      - sims-network
+    
+  inventory-backend:
+    build: ./services/inventory-services/inventory-backend
+    container_name: inventory-backend
+    ports:
+      - "3340:3340"
+    restart: unless-stopped
+    depends_on:
+      - product-mysql   # or create a separate inventory-mysql if you prefer
+    volumes:
+      - inventory_env:/app/env
+    networks:
+    - sims-network
+
+  inventory-frontend:
+    build: ./services/inventory-services/inventory-frontend
+    container_name: inventory-frontend
+    ports:
+      - "5180:80"     # free port
+    depends_on:
+      - api-gateway-service
+    networks:
+      - sims-network
+
+
   # --- MINIO (S3-compatible object storage) ---
   minio:
     image: minio/minio@sha256:d249d1fb6966de4d8ad26c04754b545205ff15a62e4fd19ebd0f26fa5baacbc0  # RELEASE.2025-07-23T15-54-02Z  
@@ -350,6 +396,11 @@ volumes:
 
   supplier_env:               
     external: true
+  inventory_env:
+    external: true
+
+
+
   minio-data:   
    driver: local
  #database voulme folders
@@ -357,6 +408,7 @@ volumes:
   product-mysql-data:
   purchase-mysql-data:
   supplier-mysql-data:
+  inventory-mysql-data:
 
 
 networks:

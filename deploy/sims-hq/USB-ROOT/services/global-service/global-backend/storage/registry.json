@@ -49,4 +49,19 @@
       "permissions": ["purchase_orders.view"]
     },  { "path": "/grn", "component": "GrnPage","permissions": ["grn.view"] } 
   ]
+},
+{
+  "name": "inventory",
+  "displayName": "Inventory",
+  "icon": "boxes",
+  "version": "1.0.0",
+  "remote": "inventory",
+  "routes": [
+    {
+      "path": "/inventory/settings/locations",
+      "component": "SettingsLocationsPage",
+      "permissions": ["inventory.locations.view"]
+    }
+  ]
+
 }]

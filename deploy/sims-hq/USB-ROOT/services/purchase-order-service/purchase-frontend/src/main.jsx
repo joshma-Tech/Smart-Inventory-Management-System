@@ -3,7 +3,15 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 
-import './index.css';            // Tailwind directives
-import './styles/purchase.css';  // your plain CSS
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-createRoot(document.getElementById('root')).render(<App />);
+import './index.css';
+import './styles/purchase.css';
+
+const queryClient = new QueryClient();
+
+createRoot(document.getElementById('root')).render(
+  <QueryClientProvider client={queryClient}>
+    <App />
+  </QueryClientProvider>
+);

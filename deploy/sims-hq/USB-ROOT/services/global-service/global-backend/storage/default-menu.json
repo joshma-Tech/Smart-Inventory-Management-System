@@ -52,5 +52,23 @@
       "permissions": ["grn.view"]
     }
   ]
+},
+
+{
+  "label": "Inventory",
+  "icon": "boxes",
+  "permissions": ["inventory.view"],
+  "children": [
+    {
+      "label": "Locations",
+      "route": "/inventory/settings/locations",
+      "permissions": ["inventory.locations.view"]
+    }
+  ]
 }
+
+
+
+
+
 ]

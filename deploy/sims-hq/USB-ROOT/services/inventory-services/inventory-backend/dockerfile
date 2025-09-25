@@ -1,0 +1,26 @@
+# services/inventory-services/inventory-backend/dockerfile
+FROM node:20
+
+# App workdir
+WORKDIR /app
+
+# Install deps first (better layer caching)
+COPY package*.json ./
+RUN npm install
+
+# Copy source
+COPY . .
+
+# Add entrypoint script and make it executable
+COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+
+# Fix line endings (if editing on macOS/Windows) and chmod
+RUN apt-get update && apt-get install -y dos2unix \
+ && dos2unix /app/docker-entrypoint.sh \
+ && chmod +x /app/docker-entrypoint.sh
+
+# Change this if your API listens on a different port
+EXPOSE 3340
+
+# Run migrations then start server
+ENTRYPOINT ["/app/docker-entrypoint.sh"]

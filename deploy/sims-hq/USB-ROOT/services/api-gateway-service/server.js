@@ -11,6 +11,7 @@ import purchaseRoutes from './routes/purchase.backend.routes.js';
 import logger from './middleware/logger.js';
 import supplierBackendRoutes from './routes/supplier.backend.routes.js';
 import productBackendRoutes from './routes/product.backend.routes.js';
+import inventoryBackendRoutes from './routes/inventory.backend.routes.js';
 import mediaRoutes from './routes/media.routes.js';
 
 dotenv.config({ path: '/app/env/.env' });
@@ -29,6 +30,7 @@ const ORIGINS = new Set([
   'http://localhost:5177',
   'http://localhost:5178',
   'http://localhost:5179', 
+  'http://localhost:5180',
   `http://${LAN}:5173`,
   `http://${LAN}:5174`,
   `http://${LAN}:5175`,
@@ -36,6 +38,7 @@ const ORIGINS = new Set([
   `http://${LAN}:5177`,
   `http://${LAN}:5178`,
   `http://${LAN}:5179`, 
+  `http://${LAN}:5180`,
 ]);
 
 app.use(cors({
@@ -61,6 +64,7 @@ app.use('/global', globalBackendRoutes);
 app.use('/supplier', supplierBackendRoutes);
 app.use('/product', productBackendRoutes);
 app.use('/purchase', purchaseRoutes);
+app.use('/inventory', inventoryBackendRoutes);
 
 //media routes
 app.use('/product', mediaRoutes);   

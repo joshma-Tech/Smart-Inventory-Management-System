@@ -32,6 +32,11 @@ app.get('/remotes/purchase_app.js', (req, res) => {
   res.redirect(302, url);
 });
 
+app.get('/remotes/inventory_app.js', (req, res) => {
+  const url = `${req.protocol}://${req.hostname}:5180/assets/remoteEntry.js`;
+  res.redirect(302, url);
+});
+
 
 // SPA fallback
 app.use((_req, res) => {

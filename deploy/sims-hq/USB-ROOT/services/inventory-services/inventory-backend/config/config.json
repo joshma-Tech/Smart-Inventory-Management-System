@@ -1,0 +1,29 @@
+{
+  "development": {
+    "username": "admin",
+    "password": "inventoryservice^9959",
+    "database": "sims_inventory_service",
+    "host": "inventory-mysql",
+    "port": 3306,
+    "dialect": "mysql",
+    "logging": false,
+    "timezone": "+00:00"
+  },
+  "test": {
+    "username": "root",
+    "password": null,
+    "database": "database_test",
+    "host": "127.0.0.1",
+    "dialect": "mysql"
+  },
+  "production": {
+    "username": "admin",
+    "password": "inventoryservice^9959",
+    "database": "sims_inventory_service",
+    "host": "inventory-mysql",
+    "port": 3306,
+    "dialect": "mysql",
+    "logging": false,
+    "timezone": "+00:00"
+  }
+}
