@@ -5,60 +5,25 @@ const { Op } = Sequelize;
 const sendError = (res, s, m, extra = {}) => res.status(s).json({ ok: false, message: m, ...extra });
 const asInt = (v) => (v === null || v === undefined || v === '' ? null : parseInt(v, 10));
 const toNum = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+const ALLOWED_UQC = new Set(['NOS', 'KGS', 'MTR', 'DOZ']);
 
-/** Canonicalize UOM strings: trim, uppercase, map synonyms */
+/** Canonicalize to UQC: NOS, KGS, MTR, DOZ (block PACK/CASE/etc.) */
 function normalizeUom(raw) {
   if (!raw) return '';
-  let s = String(raw).trim().toUpperCase().replace(/\s+/g, ' ').replace(/\./g, '');
-
-  // Common mappings
-  const direct = {
-    KG: 'KGS',
-    KGS: 'KGS',
-    KILO: 'KGS',
-    KILOS: 'KGS',
-    KILOGRAM: 'KGS',
-    KILOGRAMS: 'KGS',
-
-    PC: 'PCS',
-    PCS: 'PCS',
-    PIECE: 'PCS',
-    PIECES: 'PCS',
-
-    DOZ: 'DOZEN',
-    DOZEN: 'DOZEN',
-
-    'HALF DOZEN': 'HALF-DOZEN',
-    'HALF-DOZEN': 'HALF-DOZEN',
-    HALFDOZEN: 'HALF-DOZEN',
-
-    PACK: 'PACK',
-    PACKS: 'PACK',
-    PKT: 'PACK',
-    PACKET: 'PACK',
-
-    CASE: 'CASE',
-    CASES: 'CASE',
-    CS: 'CASE',
-    CARTON: 'CASE',
-    CTN: 'CASE',
-
-    BOX: 'BOX',
-    BAG: 'BAG',
-  };
-
-  // Normalize exact or spaced tokens we care about
-  if (direct[s]) return direct[s];
-
-  // Fallthrough: keep as uppercase
-  return s.replace(/\s+/g, '-');
+  const s = String(raw).trim().toUpperCase().replace(/\s+/g, ' ').replace(/\./g, '');
+  if (['PCS','PC','PIECE','PIECES','NOS'].includes(s)) return 'NOS';
+  if (['KG','KGS','KILO','KILOS','KILOGRAM','KILOGRAMS'].includes(s)) return 'KGS';
+  if (['M','MTR','METER','METRE','METERS','METRES'].includes(s)) return 'MTR';
+  if (['DOZ','DOZEN'].includes(s)) return 'DOZ';
+  return ''; // anything else (PACK/CASE/etc.) is rejected
 }
 
 /** Basic field validation */
 function validateRowFields(row) {
   const sell_uom = normalizeUom(row.sell_uom);
-  if (!sell_uom) return { ok: false, message: 'sell_uom required' };
-  if (!/^[A-Z0-9._-]{2,16}$/.test(sell_uom)) return { ok: false, message: 'sell_uom must be 2–16 chars [A–Z 0–9 . _ -]' };
+  if (!sell_uom || !ALLOWED_UQC.has(sell_uom)) {
+    return { ok: false, message: 'sell_uom must be one of: NOS, KGS, MTR, DOZ' };
+  }
 
   const f = toNum(row.to_base_factor);
   if (!(f > 0)) return { ok: false, message: 'to_base_factor must be > 0' };

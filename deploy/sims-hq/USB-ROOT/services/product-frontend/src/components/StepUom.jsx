@@ -7,11 +7,9 @@ const API_BASE = `${window.location.protocol}//${window.location.hostname}:40001
 
 /* ---------- helpers ---------- */
 const UOM_OPTIONS = [
-  { code: 'KGS',         label: 'KGS (catch-weight)', type: 'kgs' },
-  { code: 'PACK',        label: 'PACK',               type: 'pack' },
-  { code: 'DOZEN',       label: 'DOZEN (12)',         type: 'fixed', fixed: 12 },
-  { code: 'HALF-DOZEN',  label: 'HALF-DOZEN (6)',     type: 'fixed', fixed: 6 },
-  { code: 'CASE',        label: 'CASE',               type: 'pack' },
+  { code: 'KGS', label: 'KGS (catch-weight)', type: 'kgs' },
+  { code: 'MTR', label: 'MTR (length)',       type: 'mtr' },
+  { code: 'DOZ', label: 'DOZ (12)',           type: 'fixed', fixed: 12 },
 ];
 
 const toStr = (v) => (v === '' || v == null ? '' : String(v));
@@ -111,17 +109,19 @@ useEffect(() => {
   function seedEditorFromExisting(variant_id, list = null) {
     const key = scopeKey(variant_id);
     const existing = existingForScope(variant_id, list);
-    const hasPCS = existing.some(r => r.sell_uom === 'PCS');
+    const hasNOS = existing.some(r => r.sell_uom === 'NOS' || r.sell_uom === 'PCS');
     const items = existing
-      .filter(r => r.sell_uom !== 'PCS')
+      .filter(r => r.sell_uom !== 'NOS' && r.sell_uom !== 'PCS')
       .map(r => {
-        if (r.sell_uom === 'KGS')   return { code: 'KGS', type: 'kgs',  avgPieceKg: r.avg_piece_weight ?? '', pcsPer: r.to_base_factor ?? '' };
-        if (r.sell_uom === 'DOZEN') return { code: 'DOZEN', type: 'fixed', pcsPer: r.to_base_factor ?? 12 };
-        if (r.sell_uom === 'HALF-DOZEN') return { code: 'HALF-DOZEN', type: 'fixed', pcsPer: r.to_base_factor ?? 6 };
-        return { code: r.sell_uom, type: 'pack', pcsPer: r.to_base_factor ?? '' };
+      if (r.sell_uom === 'KGS')   return { code: 'KGS', type: 'kgs',  avgPieceKg: r.avg_piece_weight ?? '', pcsPer: r.to_base_factor ?? '' };
+if (r.sell_uom === 'MTR')   return { code: 'MTR', type: 'mtr',  lenPerPiece: (r.to_base_factor ? (1/Number(r.to_base_factor)) : ''), pcsPer: r.to_base_factor ?? '' };
+if (r.sell_uom === 'DOZ' || r.sell_uom === 'DOZEN')
+  return { code: 'DOZ', type: 'fixed', pcsPer: r.to_base_factor ?? 12 };
+// legacy units like PACK/CASE/HALF-DOZEN -> show as read-only if you want; or drop:
+return { code: r.sell_uom, type: 'legacy', pcsPer: r.to_base_factor ?? '' };
       });
 
-    setEdit(e => ({ ...e, [key]: { defaultPCS: hasPCS, items, hadExisting: existing.length > 0, dirty: false } }));
+    setEdit(e => ({ ...e, [key]: { defaultNOS: hasNOS, items, hadExisting: existing.length > 0, dirty: false } }));
   }
 
   function ensureEditor(variant_id) {
@@ -155,10 +155,10 @@ useEffect(() => {
     if (cur.items.some(it => it.code === code)) return;
 
     const opt  = UOM_OPTIONS.find(o => o.code === code);
-    let item   = { code, type: 'pack', pcsPer: '' };
-    if (opt?.type === 'kgs')   item = { code, type: 'kgs',  avgPieceKg: '', pcsPer: '' };
-    if (opt?.type === 'fixed') item = { code, type: 'fixed', pcsPer: opt.fixed };
-    if (opt?.type === 'pack')  item = { code, type: 'pack',  pcsPer: '' };
+   let item = { code, type: 'fixed', pcsPer: '' };
+if (opt?.type === 'kgs') item = { code, type: 'kgs', avgPieceKg: '', pcsPer: '' };
+if (opt?.type === 'mtr') item = { code, type: 'mtr', lenPerPiece: '', pcsPer: '' };
+if (opt?.type === 'fixed') item = { code, type: 'fixed', pcsPer: opt.fixed };
 
     setDirty(variant_id, { items: [...(cur.items || []), item] });
   }
@@ -180,18 +180,21 @@ useEffect(() => {
     if (!state) return;
 
     const rowsOut = [];
-    if (state.defaultPCS) {
-      rowsOut.push({ variant_id, sell_uom: 'PCS', to_base_factor: 1, catch_weight: false, avg_piece_weight: null });
-    }
+rowsOut.push({ variant_id, sell_uom: 'NOS', to_base_factor: 1, catch_weight: false, avg_piece_weight: null });
     for (const it of state.items) {
       if (it.code === 'KGS') {
-        const avg = asNum(it.avgPieceKg);
-        const factor = avg && avg > 0 ? 1 / avg : null; // pcs per kg
-        rowsOut.push({ variant_id, sell_uom: 'KGS', to_base_factor: factor, catch_weight: true,  avg_piece_weight: avg ?? null });
-      } else {
-        const pcs = asNum(it.pcsPer);
-        rowsOut.push({ variant_id, sell_uom: it.code, to_base_factor: pcs, catch_weight: false, avg_piece_weight: null });
-      }
+  const avg = asNum(it.avgPieceKg);
+  const factor = avg && avg > 0 ? 1 / avg : null; // pcs per kg
+  rowsOut.push({ variant_id, sell_uom: 'KGS', to_base_factor: factor, catch_weight: true, avg_piece_weight: avg ?? null });
+} else if (it.code === 'MTR') {
+  const m = asNum(it.lenPerPiece);
+  const factor = m && m > 0 ? 1 / m : null;        // pcs per meter
+  rowsOut.push({ variant_id, sell_uom: 'MTR', to_base_factor: factor, catch_weight: false, avg_piece_weight: null });
+} else if (it.code === 'DOZ') {
+  const pcs = asNum(it.pcsPer) ?? 12;
+  rowsOut.push({ variant_id, sell_uom: 'DOZ', to_base_factor: pcs, catch_weight: false, avg_piece_weight: null });
+}
+// ignore anything 'legacy'
     }
 
     setBusy(true); setMsg('');
@@ -242,8 +245,8 @@ useEffect(() => {
   function UsedUomsPills({ variant_id }) {
     const key = scopeKey(variant_id);
     const st  = edit[key];
-    const serverList = existingForScope(variant_id).map(r => r.sell_uom);
-    const stagedList = st ? [ ...(st.defaultPCS ? ['PCS'] : []), ...(st.items || []).map(i => i.code) ] : null;
+    const serverList = existingForScope(variant_id).map(r => r.sell_uom === 'PCS' ? 'NOS' : r.sell_uom);
+    const stagedList = st ? [ 'NOS', ...(st.items || []).map(i => i.code) ] : null;
     const list = (openVarId === variant_id && st) ? stagedList : serverList;
 
     if (!list || list.length === 0) return <span className="text-xs text-gray-500">—</span>;
@@ -260,7 +263,7 @@ useEffect(() => {
     if (!st) return null;
 
     const usedCodes = new Set(st.items.map(i => i.code));
-    if (st.defaultPCS) usedCodes.add('PCS');
+    usedCodes.add('NOS'); // NOS is implicit base
     const addable = UOM_OPTIONS.filter(o => !usedCodes.has(o.code));
     const label   = st.hadExisting ? 'Update' : 'Save';
 
@@ -275,17 +278,7 @@ useEffect(() => {
         <td colSpan={9}>
           <div className="p-3 rounded border" style={{ borderColor: '#ef4444', background: '#fff7f7' }}>
             {/* default PCS */}
-            <label className="flex items-center gap-2 mb-3">
-             <input
-  type="checkbox"
-  checked={!!st.defaultPCS}
-  onMouseDown={(e) => e.stopPropagation()}
-  onClick={(e) => e.stopPropagation()}
-  onKeyDown={(e) => e.stopPropagation()}
-  onChange={(e) => setDirty(variant_id, { defaultPCS: !!e.target.checked })}
-/>
- <span className="text-sm">Sell as default <b>PCS</b> (1 PCS = 1 base)</span>
-            </label>
+          <div className="mb-3 text-sm">Base unit: <b>NOS</b> (always 1 piece).</div>
 
             {/* add UOM */}
             <div className="flex items-center gap-2 mb-2">
@@ -315,8 +308,8 @@ useEffect(() => {
                     <b>{it.code}</b>
                     <div className="text-xs text-gray-600">
                       {it.type === 'kgs'   && 'Catch-weight (enter avg weight per piece)'}
-                      {it.type === 'pack'  && 'Pieces per unit'}
-                      {it.type === 'fixed' && 'Default pieces (editable)'}
+                    {it.type === 'mtr'   && 'Length per piece (meters)'}
+{it.type === 'fixed' && 'Pieces per unit (usually 12)'}
                     </div>
                   </div>
 
@@ -341,26 +334,39 @@ useEffect(() => {
   </div>
 )}
 
-                  {(it.type === 'pack' || it.type === 'fixed') && (
-                    <div className="um-field">
-                      <label className="um-label">
-                        {it.code === 'CASE' ? 'How many PCS in 1 CASE?' :
-                         it.code === 'PACK' ? 'How many PCS in 1 PACK?' :
-                         `Pieces per 1 ${it.code}`}
-                      </label>
-                      <input
-  className="um-input"
-  type="number"
-  min="1"
-  step="1"
-  value={toStr(it.pcsPer)}
-  onMouseDown={(e) => e.stopPropagation()}
-  onClick={(e) => e.stopPropagation()}
-  onKeyDown={(e) => e.stopPropagation()}
-  onChange={(e) => updateItem(variant_id, it.code, { pcsPer: e.target.value })}
-/>
-                    </div>
-                  )}
+                 {it.type === 'mtr' && (
+  <div className="um-field">
+    <label className="um-label">Meters per piece (m)</label>
+    <input
+      className="um-input"
+      type="number" min="0" step="0.001"
+      value={toStr(it.lenPerPiece)}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      onChange={(e) => {
+        const m = asNum(e.target.value);
+        const factor = m && m > 0 ? (1 / m) : '';
+        updateItem(variant_id, it.code, { lenPerPiece: e.target.value, pcsPer: factor });
+      }}
+    />
+  </div>
+)}
+
+{it.type === 'fixed' && (
+  <div className="um-field">
+    <label className="um-label">{it.code === 'DOZ' ? 'Pieces per 1 DOZ' : `Pieces per 1 ${it.code}`}</label>
+    <input
+      className="um-input"
+      type="number" min="1" step="1"
+      value={toStr(it.pcsPer)}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+      onChange={(e) => updateItem(variant_id, it.code, { pcsPer: e.target.value })}
+    />
+  </div>
+)}
 
                   <div className="flex md:justify-end">
                   <button
@@ -403,7 +409,7 @@ useEffect(() => {
                    </div>
                 </div>
               ))}
-              {st.items.length === 0 && !st.defaultPCS && <div className="text-xs text-gray-500">No additional UOMs staged yet.</div>}
+              {st.items.length === 0 && <div className="text-xs text-gray-500">No additional UOMs staged yet.</div>}
             </div>
 
             {/* actions */}
