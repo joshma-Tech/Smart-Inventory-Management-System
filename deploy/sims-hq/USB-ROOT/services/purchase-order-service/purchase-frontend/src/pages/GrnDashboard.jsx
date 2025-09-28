@@ -194,10 +194,10 @@ const selectMetric = (key) => {
 
   const totalPages = Math.max(1, Math.ceil((total || 0) / size));
 
-  /* ---------- load only CONFIRMED POs (no date filters) ---------- */
-const loadAll = useCallback(async () => {
+ const loadAll = useCallback(async () => {
   setLoading(true); setError(null);
   try {
+    // 1) Base PO list (confirmed only)
     const res = await listPOs({ page: 1, size: 1000, status: 'confirmed' });
     const raw = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
 
@@ -217,12 +217,10 @@ const loadAll = useCallback(async () => {
         cancelled_at: r.cancelled_at,
         started_at: r.started_at || r.start_time,
       }));
-    // Overlay 1: what Checklist sent back (resume)
+
+    // 2) Overlay coming back from Checklist / Confirm (router state)
     const overlay = (location.state && location.state.forceGrnForPo) || {};
-    // Overlay 2: coming back after Confirm Receiving
-    const mark = (location.state && location.state.markReceivedForPo) || null;
-    // Overlay 2: what we already knew before this reload
-    const prevMap = lastKnownGrnsRef.current || {};
+    const mark    = (location.state && location.state.markReceivedForPo) || null;
 
     const withOverlay = data.map((r) => {
       const pid = String(r.po_id ?? r.id ?? r.key ?? '');
@@ -234,62 +232,87 @@ const loadAll = useCallback(async () => {
         (mark && String(mark.po_id) === pid)
           ? (mark.received_at || new Date().toISOString())
           : undefined;
+
       return {
         ...r,
         grn_id: overlayGrn ?? persisted ?? prevMapLocal[pid] ?? r.grn_id,
-        // <-- this makes it show as Received immediately
         received_at: markedReceived ?? r.received_at,
       };
     });
 
-     // Overlay backend GRN state so "Received Today" & "Confirmed Receiving" tabs work after a refresh
+    // 3) Backend truth: received today + all received (this makes "received" STICK)
     const [grnTodayRes, grnAllRes] = await Promise.all([
       getGrnList({ view: 'receivedToday', page: 1, size: 1000 }),
       getGrnList({ view: 'receivedAll',  page: 1, size: 1000 }),
     ]);
+
     const arrToday = Array.isArray(grnTodayRes?.data) ? grnTodayRes.data : (Array.isArray(grnTodayRes) ? grnTodayRes : []);
     const arrAll   = Array.isArray(grnAllRes?.data)   ? grnAllRes.data   : (Array.isArray(grnAllRes)   ? grnAllRes   : []);
-    const receivedTodayPOs = new Set(arrToday.filter(x => x.kind === 'GRN').map(x => String(x.po_id)));
-    const receivedAllMap   = new Map(arrAll.filter(x => x.kind === 'GRN').map(x => [String(x.po_id), (x.grn_id ?? x.id)]));
 
+    // Set of po_ids received today (for today's bucket)
+    const receivedTodayPOs = new Set(
+      arrToday.filter(x => x.kind === 'GRN').map(x => String(x.po_id))
+    );
+
+    // Stable map: po_id -> { grn_id, received_at } (prefer backend timestamp)
+    const receivedAllMap = new Map(
+      arrAll
+        .filter(x => x.kind === 'GRN')
+        .map(x => [
+          String(x.po_id),
+          {
+            grn_id: (x.grn_id ?? x.id) || null,
+            // adjust field names if your API uses a different timestamp
+            received_at: x.received_at || x.completed_at || x.updated_at || x.confirmed_at || null,
+          }
+        ])
+    );
+
+    // 4) Merge backend truth so status never falls back to "in-progress"
     const finalRows = withOverlay.map((r) => {
       const pid = String(r.po_id ?? r.id ?? r.key ?? '');
       let next = { ...r };
-      // If backend says "this PO has a received GRN", ensure grn_id is present
-      if (receivedAllMap.has(pid) && !next.grn_id) {
-        next.grn_id = receivedAllMap.get(pid);
+
+      if (receivedAllMap.has(pid)) {
+        const info = receivedAllMap.get(pid);
+        if (info.grn_id && !next.grn_id) next.grn_id = info.grn_id;
+        if (!next.received_at) next.received_at = info.received_at || new Date().toISOString();
       }
-      // If backend says "received today", stamp a local received_at so it buckets correctly
+
+      // keep "Received Today" badge if backend didn’t give a timestamp
       if (receivedTodayPOs.has(pid) && !next.received_at) {
-       next.received_at = new Date().toISOString();
+        next.received_at = new Date().toISOString();
       }
-     return next;
+
+      return next;
     });
 
-
- setAllRows(finalRows);
+    // 5) Commit to state
+    setAllRows(finalRows);
     setPage(1);
 
-    // If we just confirmed receiving, clean up and jump to the "Received Today" tab
+    // If we just confirmed receiving, jump to "Received Today"
     if (mark?.po_id) {
       grnMap.remove(mark.po_id);
       setActiveMetric('received');
       localStorage.setItem('sims.grn.metric', 'received');
     }
 
-    // cleanup: drop persisted mapping for POs that are completed
-try {
-  const map = grnMap.load();
-  withOverlay.forEach((r) => {
-    const pid = String(r.po_id ?? r.id ?? r.key ?? '');
-    if (!pid) return;
-    if (r.received_at || r.cancelled_at) delete map[pid];
-  });
-  grnMap.save(map);
-} catch {}
+    // 6) Cleanup local in-progress cache for received/cancelled POs
+    try {
+      const map = grnMap.load();
+      finalRows.forEach((r) => {
+        const pid = String(r.po_id ?? r.id ?? r.key ?? '');
+        if (!pid) return;
+        if (r.received_at || r.cancelled_at || receivedAllMap.has(pid)) {
+          delete map[pid];
+        }
+      });
+      grnMap.save(map);
+    } catch {}
 
-    // Clear the one-time overlay so it doesn't reapply
-     if ((overlay?.po_id && overlay?.grn_id) || mark?.po_id) {
+    // Clear one-time router state so it doesn't reapply
+    if ((overlay?.po_id && overlay?.grn_id) || mark?.po_id) {
       try { navigate('/grn', { replace: true, state: {} }); } catch {}
     }
   } catch (e) {
@@ -306,27 +329,45 @@ useEffect(() => {
 }, [location.pathname, loadAll]);
 
 
-  /* ---------- bucketing for metrics ---------- */
-  const bucketOf = useCallback((r) => {
-    const today = todayLocalISO();
-    const tomorrow = addDaysLocalISO(1);
-    const in7 = addDaysLocalISO(7);
-    const req = isoDateOnly(r.required_by_date);
-   const st = (r.received_at ? 'received'
-  : r.cancelled_at ? 'cancelled'
-  : (r.grn_id || r.started_at) ? 'in-progress'
-  : 'scheduled');
+ /* ---------- bucketing for metrics ---------- */
+const bucketOf = useCallback((r) => {
+  const today = todayLocalISO();
+  const tomorrow = addDaysLocalISO(1);
+  const in7 = addDaysLocalISO(7);
+  const req = isoDateOnly(r.required_by_date);
 
-    if (st === 'in-progress') return 'inprogress';
-    if (st === 'received'  && isoDateOnly(r.received_at)  === today) return 'received';
-    if (st === 'cancelled' && isoDateOnly(r.cancelled_at) === today) return 'cancelled';
+  // Determine lifecycle status
+  const st = (
+    r.received_at ? 'received' :
+    r.cancelled_at ? 'cancelled' :
+    (r.grn_id || r.started_at) ? 'in-progress' :
+    'scheduled'
+  );
 
-    if (req && req < today) return 'past';
+  // 1) If received at any time, NEVER show in "past" (overdue).
+  //    Keep only "received" for the "Received Today" tile; otherwise remove from buckets.
+  if (st === 'received') {
+    return isoDateOnly(r.received_at) === today ? 'received' : 'other';
+  }
+
+  // 2) If cancelled today, show in "Cancelled Today"; otherwise keep out of buckets.
+  if (st === 'cancelled') {
+    return isoDateOnly(r.cancelled_at) === today ? 'cancelled' : 'other';
+  }
+
+  // 3) In-progress gets its own bucket
+  if (st === 'in-progress') return 'inprogress';
+
+  // 4) Only not-started/scheduled orders get time-based buckets
+  if (req) {
+    if (req < today) return 'past';           // <-- now excludes received/cancelled
     if (req === today) return 'today';
     if (req === tomorrow) return 'tomorrow';
     if (req > tomorrow && req <= in7) return 'upcoming';
-    return 'other';
-  }, []);
+  }
+
+  return 'other';
+}, []);
 
   const recomputeMetrics = useCallback((source) => {
   const counts = { today:0, tomorrow:0, upcoming:0, past:0, inprogress:0, received:0, cancelled:0, received_all:0 };

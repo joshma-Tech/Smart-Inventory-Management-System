@@ -49,6 +49,8 @@ function splitPermName(name = '') {
     restore: 'edit',
     sync: 'edit',
     recalc: 'edit',
+    commit: 'edit',   
+    write: 'edit',
 
     // --- DELETE ---
     delete: 'delete',

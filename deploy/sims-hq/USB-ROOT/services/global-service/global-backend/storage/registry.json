@@ -61,7 +61,12 @@
       "path": "/inventory/settings/locations",
       "component": "SettingsLocationsPage",
       "permissions": ["inventory.locations.view"]
-    }
+    },
+    {
+  "path": "/inventory/operations/putaway",
+  "component": "PutAwayPage",
+  "permissions": ["inventory.putaway.batches.view"]
+}
   ]
 
 }]

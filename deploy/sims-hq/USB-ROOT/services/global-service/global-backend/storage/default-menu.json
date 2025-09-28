@@ -63,12 +63,16 @@
       "label": "Locations",
       "route": "/inventory/settings/locations",
       "permissions": ["inventory.locations.view"]
-    }
-  ]
+    },
+
+    {
+  "label": "Put-away",
+  "route": "/inventory/operations/putaway",
+  "permissions": ["inventory.putaway.batches.view"]
 }
 
 
-
-
+  ]
+}
 
 ]

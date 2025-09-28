@@ -10,6 +10,7 @@ export default defineConfig({
       filename: 'remoteEntry.js',
       exposes: {
          './LocationsPage': './src/remote/settings.locations.jsx',
+         './PutAwayPage':   './src/remote/operations.putaway.jsx',
       },
       shared: {
         react: { singleton: true, requiredVersion: false, version: '19.1.1' },
@@ -29,10 +30,39 @@ export default defineConfig({
     host: true,
     port: 5180,
     proxy: {
+      // inventory → gateway
       '/api/inventory': {
         target: 'http://localhost:40001',
         changeOrigin: true,
         rewrite: p => p.replace(/^\/api\/inventory/, '/inventory'),
+      },
+      // product (for future lookups)
+      '/api/product': {
+        target: 'http://localhost:40001',
+        changeOrigin: true,
+        rewrite: p => p.replace(/^\/api\/product/, '/product'),
+      },
+      // purchase (for future receiving page)
+      '/api/purchase': {
+        target: 'http://localhost:40001',
+        changeOrigin: true,
+        rewrite: p => p.replace(/^\/api\/purchase/, '/purchase'),
+      },
+      // optional (kept for parity)
+      '/api/purchase/media': {
+        target: 'http://localhost:40001',
+        changeOrigin: true,
+        rewrite: p => p.replace(/^\/api\/purchase\/media/, '/purchase/media'),
+      },
+      '/api/purchase/media-po': {
+        target: 'http://localhost:40001',
+        changeOrigin: true,
+        rewrite: p => p.replace(/^\/api\/purchase\/media-po/, '/purchase/media-po'),
+      },
+      '/api/supplier': {
+        target: 'http://localhost:40001',
+        changeOrigin: true,
+        rewrite: p => p.replace(/^\/api\/supplier/, '/supplier'),
       },
     },
   },

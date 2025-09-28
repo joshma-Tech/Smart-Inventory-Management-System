@@ -67,7 +67,7 @@ router.get(
   checkPermission('inventory.locations.view'),
   async (req, res) => {
     await handle(res, () =>
-      client.get(`/inventory/location/breadcrumbs/${req.params.id}`, fwd(req))
+      client.get(`/inventory/location/breadcrumbs/${encodeURIComponent(req.params.id)}`, fwd(req))
     );
   }
 );
@@ -78,7 +78,10 @@ router.get(
   checkPermission('inventory.locations.view'),
   async (req, res) => {
     await handle(res, () =>
-      client.get(`/inventory/location/check/code/${encodeURIComponent(req.params.full_code)}`, fwd(req))
+      client.get(
+        `/inventory/location/check/code/${encodeURIComponent(req.params.full_code)}`,
+        fwd(req)
+      )
     );
   }
 );
@@ -89,7 +92,7 @@ router.get(
   checkPermission('inventory.locations.view'),
   async (req, res) => {
     await handle(res, () =>
-      client.get(`/inventory/location/${req.params.id}`, fwd(req))
+      client.get(`/inventory/location/${encodeURIComponent(req.params.id)}`, fwd(req))
     );
   }
 );
@@ -112,7 +115,7 @@ router.put(
   checkPermission('inventory.locations.edit'),
   async (req, res) => {
     await handle(res, () =>
-      client.put(`/inventory/location/${req.params.id}`, req.body, fwd(req))
+      client.put(`/inventory/location/${encodeURIComponent(req.params.id)}`, req.body, fwd(req))
     );
   }
 );
@@ -123,7 +126,7 @@ router.delete(
   checkPermission('inventory.locations.delete'),
   async (req, res) => {
     await handle(res, () =>
-      client.delete(`/inventory/location/${req.params.id}`, fwd(req))
+      client.delete(`/inventory/location/${encodeURIComponent(req.params.id)}`, fwd(req))
     );
   }
 );
@@ -134,7 +137,218 @@ router.post(
   checkPermission('inventory.locations.edit'),
   async (req, res) => {
     await handle(res, () =>
-      client.post(`/inventory/location/${req.params.id}/restore`, req.body, fwd(req))
+      client.post(`/inventory/location/${encodeURIComponent(req.params.id)}/restore`, req.body, fwd(req))
+    );
+  }
+);
+
+/* ================= PUT-AWAY (mounted under /inventory) ================= */
+/* ---- Opening (Create / Edit / Delete / Utility check) ---- */
+
+// Create (commit) opening put-away
+router.post(
+  '/putaway/opening/commit',
+  authenticate,
+  checkPermission('inventory.putaway.create'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.post('/inventory/putaway/opening/commit', req.body, fwd(req))
+    );
+  }
+);
+
+// Update opening batch
+router.put(
+  '/putaway/opening/:batch_id',
+  authenticate,
+  checkPermission('inventory.putaway.edit'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.put(
+        `/inventory/putaway/opening/${encodeURIComponent(req.params.batch_id)}`,
+        req.body,
+        fwd(req)
+      )
+    );
+  }
+);
+
+// Delete opening batch
+router.delete(
+  '/putaway/opening/:batch_id',
+  authenticate,
+  checkPermission('inventory.putaway.delete'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.delete(
+        `/inventory/putaway/opening/${encodeURIComponent(req.params.batch_id)}`,
+        fwd(req)
+      )
+    );
+  }
+);
+
+// Utility: check if a product+variant already has opening stock
+router.post(
+  '/putaway/opening/check',
+  authenticate,
+  checkPermission('inventory.putaway.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.post('/inventory/putaway/opening/check', req.body, fwd(req))
+    );
+  }
+);
+
+/* ---- Receiving (Create / Bulk / Edit / Delete) ---- */
+
+// Commit receiving put-away for a GRN line
+router.post(
+  '/putaway/receiving/:grn_line_id/commit',
+  authenticate,
+  checkPermission('inventory.putaway.create'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.post(
+        `/inventory/putaway/receiving/${encodeURIComponent(req.params.grn_line_id)}/commit`,
+        req.body,
+        fwd(req)
+      )
+    );
+  }
+);
+
+// Bulk commit receiving (optional)
+router.post(
+  '/putaway/receiving/commit-bulk',
+  authenticate,
+  checkPermission('inventory.putaway.create'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.post('/inventory/putaway/receiving/commit-bulk', req.body, fwd(req))
+    );
+  }
+);
+
+// Update a receiving batch
+router.put(
+  '/putaway/receiving/:batch_id',
+  authenticate,
+  checkPermission('inventory.putaway.edit'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.put(
+        `/inventory/putaway/receiving/${encodeURIComponent(req.params.batch_id)}`,
+        req.body,
+        fwd(req)
+      )
+    );
+  }
+);
+
+// Delete a receiving batch
+router.delete(
+  '/putaway/receiving/:batch_id',
+  authenticate,
+  checkPermission('inventory.putaway.delete'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.delete(
+        `/inventory/putaway/receiving/${encodeURIComponent(req.params.batch_id)}`,
+        fwd(req)
+      )
+    );
+  }
+);
+
+/* ---- Batches / Audit / Export ---- */
+
+// List batches
+router.get(
+  '/putaway/batches',
+  authenticate,
+  checkPermission('inventory.putaway.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/putaway/batches', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+// Get batch by id
+router.get(
+  '/putaway/batches/:id',
+  authenticate,
+  checkPermission('inventory.putaway.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get(
+        `/inventory/putaway/batches/${encodeURIComponent(req.params.id)}`,
+        fwd(req)
+      )
+    );
+  }
+);
+
+// Export batch (CSV/Excel/PDF)
+router.get(
+  '/putaway/batches/:id/export',
+  authenticate,
+  checkPermission('inventory.putaway.export'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get(
+        `/inventory/putaway/batches/${encodeURIComponent(req.params.id)}/export`,
+        { ...fwd(req), params: req.query }
+      )
+    );
+  }
+);
+
+/* ---- Splits (view/edit/delete) ---- */
+
+// List splits for a batch
+router.get(
+  '/putaway/batches/:id/splits',
+  authenticate,
+  checkPermission('inventory.putaway.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get(
+        `/inventory/putaway/batches/${encodeURIComponent(req.params.id)}/splits`,
+        { ...fwd(req), params: req.query }
+      )
+    );
+  }
+);
+
+// Update a split
+router.put(
+  '/putaway/splits/:id',
+  authenticate,
+  checkPermission('inventory.putaway.edit'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.put(
+        `/inventory/putaway/splits/${encodeURIComponent(req.params.id)}`,
+        req.body,
+        fwd(req)
+      )
+    );
+  }
+);
+
+// Delete a split
+router.delete(
+  '/putaway/splits/:id',
+  authenticate,
+  checkPermission('inventory.putaway.delete'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.delete(
+        `/inventory/putaway/splits/${encodeURIComponent(req.params.id)}`,
+        fwd(req)
+      )
     );
   }
 );

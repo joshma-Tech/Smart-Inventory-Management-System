@@ -10,6 +10,7 @@ import Permissions from './pages/permissions.jsx';
 import PermissionPopup from './system/PermissionPopup.jsx';
 import PurchaseHost from './pages/PurchaseHost.jsx';
 import InventoryLocations from './pages/locations.jsx';
+import InventoryPutAway from './pages/putaway.jsx';
 import './index.css';
 
 // Product pages are local wrappers that lazy-load the remote inside themselves
@@ -106,7 +107,7 @@ export default function App() {
 <Route path="/grn/*" element={<Grn />} />
 
 <Route path="/inventory/settings/locations" element={<InventoryLocations />} />
-
+<Route path="/inventory/operations/putaway" element={<InventoryPutAway />} />
 
 
 
