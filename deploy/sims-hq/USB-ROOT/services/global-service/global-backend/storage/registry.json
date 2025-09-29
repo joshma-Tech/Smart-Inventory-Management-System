@@ -66,6 +66,11 @@
   "path": "/inventory/operations/putaway",
   "component": "PutAwayPage",
   "permissions": ["inventory.putaway.batches.view"]
+},
+{
+  "path": "/inventory/operations/management",
+  "component": "InventoryManagementPage",
+  "permissions": ["inventory.management.view"]
 }
   ]
 

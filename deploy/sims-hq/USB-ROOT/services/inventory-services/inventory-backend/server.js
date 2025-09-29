@@ -5,6 +5,8 @@ const { sequelize } = require('./models');
 
 const locationRoutes = require('./routes/settings/location.routes');
 const putawayRoutes  = require('./routes/putaway.routes');
+const inventoryManagementRoutes = require('./routes/inventory-management.routes');
+
 const app = express();
 app.use(express.json());
 
@@ -13,7 +15,8 @@ app.get('/health', (_req, res) => res.json({ ok: true }));
 
 // routes
 app.use('/inventory/location', locationRoutes);
-app.use('/inventory/putaway', putawayRoutes); 
+app.use('/inventory/putaway', putawayRoutes);
+app.use('/inventory/management', inventoryManagementRoutes); 
 
 // 404 + errors
 app.use((_req, res) => res.status(404).json({ error: 'Not found' }));

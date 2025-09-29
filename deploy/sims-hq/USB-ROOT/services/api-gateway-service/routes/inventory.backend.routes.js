@@ -353,4 +353,80 @@ router.delete(
   }
 );
 
+/* ================= INVENTORY MANAGEMENT (mounted under /inventory) ================= */
+
+// Get current stock (balances + buckets)
+router.get(
+  '/management/stock',
+  authenticate,
+  checkPermission('inventory.management.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/management/stock', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+// Create a transfer (move stock between locations)
+router.post(
+  '/management/transfer',
+  authenticate,
+  checkPermission('inventory.management.create'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.post('/inventory/management/transfer', req.body, fwd(req))
+    );
+  }
+);
+
+// Transfer history
+router.get(
+  '/management/history',
+  authenticate,
+  checkPermission('inventory.management.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/management/history', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+// Export history (CSV) — note: bypass generic JSON handler to preserve headers
+router.get(
+  '/management/export',
+  authenticate,
+  checkPermission('inventory.management.export'),
+  async (req, res) => {
+    try {
+      const r = await client.get('/inventory/management/export', {
+        ...fwd(req),
+        params: req.query,
+        responseType: 'arraybuffer',
+      });
+      res.set('content-type', r.headers['content-type'] || 'text/csv; charset=utf-8');
+      if (r.headers['content-disposition']) {
+        res.set('content-disposition', r.headers['content-disposition']);
+      }
+      res.status(r.status).send(r.data);
+    } catch (e) {
+      res
+        .status(e.response?.status || 500)
+        .json(e.response?.data || { error: e.message });
+    }
+  }
+);
+
+// Map hierarchy for the floor→zone→rack→shelf UI
+router.get(
+  '/management/map',
+  authenticate,
+  checkPermission('inventory.management.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/management/map', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+
 export default router;

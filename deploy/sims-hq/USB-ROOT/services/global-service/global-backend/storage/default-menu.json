@@ -69,6 +69,11 @@
   "label": "Put-away",
   "route": "/inventory/operations/putaway",
   "permissions": ["inventory.putaway.batches.view"]
+},
+{
+  "label": "Management",
+  "route": "/inventory/operations/management",
+  "permissions": ["inventory.management.view"]
 }
 
 

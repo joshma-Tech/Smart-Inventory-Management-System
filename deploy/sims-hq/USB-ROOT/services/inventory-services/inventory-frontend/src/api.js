@@ -8,6 +8,7 @@ export const INVENTORY_PING  = `${API_ROOT}/inventory/ping`;
 export const SUPPLIER_BASE  = `${API_ROOT}/supplier`;
 export const PRODUCT_BASE  = `${API_ROOT}/product`;
 export const MEDIA_BASE    = `${PRODUCT_BASE}/media`;
+export const MANAGEMENT_BASE = `${API_ROOT}/inventory/management`;
 export const pingInventory = () =>
   fetch(INVENTORY_PING, { credentials: 'include' });
 
@@ -162,7 +163,7 @@ export const moveReceiving = (recId, body = {}, opt) =>
   req(`/receiving/${encodeURIComponent(recId)}/move`, {
     base: GRN_BASE, method: 'POST', body, ...asOpts(opt),
   });
-  
+
 export const updateReceiving = (recId, body = {}, opt) =>
   req(`/receiving/${encodeURIComponent(recId)}`, {
     base: GRN_BASE, method: 'PUT', body, ...asOpts(opt),
@@ -191,3 +192,28 @@ export const exportPO = (poId, opt) =>
 // --- Product UOMs (for labels)
 export const listUoms = (productId, opt) =>
   req(`/products/${encodeURIComponent(productId)}/uoms`, { base: PRODUCT_BASE, ...asOpts(opt) });
+
+
+
+
+// STOCK: GET /inventory/management/stock
+export const getStock = (params = {}, opt) =>
+  req(`/stock`, { base: MANAGEMENT_BASE, params, ...asOpts(opt) });
+
+// TRANSFER: POST /inventory/management/transfer
+export const createTransfer = (body = {}, opt) =>
+  req(`/transfer`, { base: MANAGEMENT_BASE, method: 'POST', body, ...asOpts(opt) });
+
+// HISTORY: GET /inventory/management/history
+export const getTransferHistory = (params = {}, opt) =>
+  req(`/history`, { base: MANAGEMENT_BASE, params, ...asOpts(opt) });
+
+// EXPORT CSV: GET /inventory/management/export  (opens download)
+export const exportTransferHistory = (params = {}) => {
+  const url = `${MANAGEMENT_BASE}/export${toQS(params)}`;
+  window.open(url, '_blank');
+};
+
+// MAP (floor→zone→rack→shelf): GET /inventory/management/map
+export const getMapHierarchy = (params = {}, opt) =>
+  req(`/map`, { base: MANAGEMENT_BASE, params, ...asOpts(opt) });
