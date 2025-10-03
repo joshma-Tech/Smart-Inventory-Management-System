@@ -82,6 +82,7 @@ services:
       - MINIO_ASSET_BUCKET=product-assets
       - MINIO_PO_BUCKET=po-attachments
       - MINIO_GRN_BUCKET=grn-uploads
+      - MINIO_INVENTORY_BUCKET=inventory-attachments
       - MINIO_USE_SSL=false
       - MINIO_REGION=us-east-1
     volumes:
@@ -298,11 +299,18 @@ services:
       - "3340:3340"
     restart: unless-stopped
     depends_on:
-      - product-mysql   # or create a separate inventory-mysql if you prefer
+      - inventory-mysql   # or create a separate inventory-mysql if you prefer
     volumes:
       - inventory_env:/app/env
+    environment:                      
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: sims
+      MINIO_SECRET_KEY: simssecret
+      MINIO_INVENTORY_BUCKET: inventory-attachments
+      MINIO_USE_SSL: "false"
+      MINIO_REGION: us-east-1
     networks:
-    - sims-network
+      - sims-network
 
   inventory-frontend:
     build: ./services/inventory-services/inventory-frontend
@@ -346,6 +354,7 @@ services:
       BUCKET2: "product-assets"
       BUCKET3: "po-attachments"
       BUCKET4: "grn-uploads"  
+      BUCKET5: "inventory-attachments"  
     entrypoint:
       - /bin/sh
       - -c
@@ -369,13 +378,14 @@ services:
         mc mb --ignore-existing local/"$$BUCKET2" || true
         mc mb --ignore-existing local/"$$BUCKET3" || true
         mc mb --ignore-existing local/"$$BUCKET4" || true 
+        mc mb --ignore-existing local/"$$BUCKET5" || true
 
         echo "🧩 enabling versioning…"
         mc version enable local/"$$BUCKET" || true
         mc version enable local/"$$BUCKET2" || true
         mc version enable local/"$$BUCKET3" || true
         mc version enable local/"$$BUCKET4" || true 
-        
+        mc version enable local/"$$BUCKET5" || true
         echo "✅ init done."
     networks:
       - sims-network

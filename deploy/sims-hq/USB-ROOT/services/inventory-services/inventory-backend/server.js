@@ -6,6 +6,10 @@ const { sequelize } = require('./models');
 const locationRoutes = require('./routes/settings/location.routes');
 const putawayRoutes  = require('./routes/putaway.routes');
 const inventoryManagementRoutes = require('./routes/inventory-management.routes');
+const inventoryStatusChangeRoutes = require('./routes/inventory-status-change.routes');
+const manualAddRoutes = require('./routes/inventory-manual-add.routes');
+const invRemoveDamagedRoutes = require('./routes/Inventory-remove-damaged.route');
+const inventoryRulesRoutes = require('./routes/inventory-rules.routes');
 
 const app = express();
 app.use(express.json());
@@ -17,7 +21,10 @@ app.get('/health', (_req, res) => res.json({ ok: true }));
 app.use('/inventory/location', locationRoutes);
 app.use('/inventory/putaway', putawayRoutes);
 app.use('/inventory/management', inventoryManagementRoutes); 
-
+app.use('/inventory/status-change', inventoryStatusChangeRoutes);
+app.use('/inventory/manual-add', manualAddRoutes);
+app.use('/inventory/remove-damaged', invRemoveDamagedRoutes);
+app.use('/inventory/rules', inventoryRulesRoutes);
 // 404 + errors
 app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((err, _req, res, _next) => {

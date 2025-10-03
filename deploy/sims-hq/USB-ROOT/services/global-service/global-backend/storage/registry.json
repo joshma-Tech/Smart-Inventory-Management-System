@@ -71,7 +71,13 @@
   "path": "/inventory/operations/management",
   "component": "InventoryManagementPage",
   "permissions": ["inventory.management.view"]
+},
+{
+  "path": "/inventory/operations/rules",
+  "component": "InventoryRulesPage",
+  "permissions": ["inventory.rules.view"]
 }
+
   ]
 
 }]

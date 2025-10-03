@@ -25,11 +25,10 @@ const toEnum = (v, list, fallback) => {
 };
 const STATUS_TO_BUCKET = (statusFlag) => {
   switch (String(statusFlag || '').toUpperCase()) {
-    case 'NORMAL':   return 'NORMAL';
-    case 'DAMAGED':  return 'DAMAGED';
-    case 'REJECTED': return 'REJECTED';
-    case 'DEAD':     return 'DEAD';
-    default:         return 'NORMAL';
+    case 'NORMAL':  return 'NORMAL';
+    case 'DAMAGED': return 'DAMAGED';
+    case 'DEAD':    return 'DEAD';
+    default:        return 'NORMAL';
   }
 };
 
@@ -131,10 +130,24 @@ async function bumpBalance({ product_id, variant_id, location_id, bucket_code, d
     if ((res?.affectedRows || res) === 0) {
       throw Object.assign(new Error(`Insufficient ${col.replace('_nos','')} at source`), { status: 400 });
     }
+
+    // 🔥 NEW: if both totals are now zero, remove the balance row
+    const delSql = `
+      DELETE FROM ${T}
+      WHERE product_id = :product_id
+        AND location_id = :location_id
+        AND variant_id ${variant_id == null ? 'IS NULL' : '= :variant_id'}
+        AND on_hand_nos <= 0
+        AND offhand_nos <= 0
+    `;
+    await sequelize.query(delSql, {
+      replacements: { product_id, variant_id, location_id },
+      transaction: t,
+    });
   }
 }
 
-/** Adjust status-bucket table (positive/negative). Always maintain NORMAL too. */
+/** Adjust status-bucket table (positive/negative). */
 async function bumpBucket({ product_id, variant_id, location_id, bucket_code, delta }, t) {
   const T = InventoryStatusBucket.getTableName();
   if (delta === 0) return;
@@ -183,6 +196,20 @@ async function bumpBucket({ product_id, variant_id, location_id, bucket_code, de
     if ((res?.affectedRows || res) === 0) {
       throw Object.assign(new Error(`Insufficient bucket ${bucket_code} at source`), { status: 400 });
     }
+
+    // 🔥 NEW: remove zero-qty bucket rows
+    const delSql = `
+      DELETE FROM ${T}
+      WHERE product_id = :product_id
+        AND location_id = :location_id
+        AND bucket_code = :bucket_code
+        AND variant_id ${variant_id == null ? 'IS NULL' : '= :variant_id'}
+        AND qty_nos <= 0
+    `;
+    await sequelize.query(delSql, {
+      replacements: { product_id, variant_id, location_id, bucket_code },
+      transaction: t,
+    });
   }
 }
 
@@ -219,11 +246,11 @@ exports.getStock = async (req, res, next) => {
     const buckets = await InventoryStatusBucket.findAll({ where: whereBkt });
 
     // Shape into rows keyed by p|v|l
-    const key = (p, v, l) => `${p}|${v ?? ''}|${l}`;
+    const makeKey = (p, v, l) => `${p}|${v ?? ''}|${l}`;
     const map = new Map();
 
     for (const b of balances) {
-      const k = key(b.product_id, b.variant_id, b.location_id);
+      const k = makeKey(b.product_id, b.variant_id, b.location_id);
       map.set(k, {
         product_id: b.product_id,
         variant_id: b.variant_id,
@@ -231,12 +258,12 @@ exports.getStock = async (req, res, next) => {
         on_hand_nos: asDec(b.on_hand_nos),
         offhand_nos: asDec(b.offhand_nos),
         last_movement_at: b.last_movement_at,
-        buckets: { NORMAL: 0, DAMAGED: 0, REJECTED: 0, DEAD: 0, OTHER: 0 },
+        buckets: { NORMAL: 0, DAMAGED: 0, DEAD: 0, OTHER: 0 },
       });
     }
 
     for (const s of buckets) {
-      const k = key(s.product_id, s.variant_id, s.location_id);
+      const k = makeKey(s.product_id, s.variant_id, s.location_id);
       if (!map.has(k)) {
         map.set(k, {
           product_id: s.product_id,
@@ -249,7 +276,9 @@ exports.getStock = async (req, res, next) => {
         });
       }
       const row = map.get(k);
-      row.buckets[s.bucket_code] = asDec(s.qty_nos);
+      const code = String(s.bucket_code || '').toUpperCase();
+const key = ['NORMAL','DAMAGED','DEAD'].includes(code) ? code : 'OTHER';
+row.buckets[key] = asDec(s.qty_nos);
     }
 
     res.json({ ok: true, rows: Array.from(map.values()), count: map.size });
@@ -262,7 +291,7 @@ exports.getStock = async (req, res, next) => {
  * POST /inventory/management/transfer
  * Body: {
  *   product_id, variant_id?, from_location_id, to_location_id,
- *   status: 'NORMAL'|'DAMAGED'|'REJECTED'|'DEAD',
+ *   status: 'NORMAL'|'DAMAGED'|'DEAD',
  *   qty_nos, note?, user_id?, idempotency_key
  * }
  */
@@ -285,13 +314,16 @@ exports.transferStock = async (req, res, next) => {
     if (!from_location_id || !to_location_id) {
       throw Object.assign(new Error('from_location_id and to_location_id are required'), { status: 400 });
     }
-    if (String(from_location_id) === String(to_location_id)) {
+   {/* if (String(from_location_id) === String(to_location_id)) {
       throw Object.assign(new Error('from and to cannot be the same'), { status: 400 });
-    }
+    }*/}
     const qty = asDec(qty_nos);
     if (qty <= 0) throw Object.assign(new Error('qty_nos must be > 0'), { status: 400 });
 
-    const status_flag = toEnum(status, ['NORMAL', 'DAMAGED', 'REJECTED', 'DEAD'], 'NORMAL');
+    const status_flag = toEnum(status, ['NORMAL', 'DAMAGED', 'DEAD'], 'NORMAL');
+    if (String(status).toUpperCase() === 'REJECTED') {
+  throw Object.assign(new Error('REJECTED status is no longer supported'), { status: 400 });
+}
     const bucket_code = STATUS_TO_BUCKET(status_flag);
 
     const payloadHash = sha256({
@@ -327,29 +359,28 @@ exports.transferStock = async (req, res, next) => {
       await bumpBalance({ product_id, variant_id, location_id: to_location_id, bucket_code, delta: +qty }, t);
       await bumpBucket ( { product_id, variant_id, location_id: to_location_id, bucket_code, delta: +qty }, t);
 
-      // 3) ledger (single MOVE record)
-      const led = await InventoryLedger.create({
-        product_id,
-        variant_id,
-        qty_signed_nos: qty,          // magnitude of move
-        movement_type: 'MOVE',
-        reason_code: 'TRANSFER',
-        status_flag,
-        from_location_id,
-        to_location_id,
-        ref_type: 'TRANSFER',
-        ref_id: null,
-        supplier_id: null,
-        customer_id: null,
-        sales_invoice_id: null,
-        sales_return_id: null,
-        putaway_batch_id: null,
-        note,
-        user_id,
-        idempotency_key: null,
-        createdAt: Sequelize.literal('CURRENT_TIMESTAMP'),
-      }, { transaction: t });
-
+      // 3) ledger (single TRANSFER row)
+const led = await InventoryLedger.create({
+  product_id,
+  variant_id,
+  qty_signed_nos: qty,            // magnitude of move
+  movement_type: 'TRANSFER',      // <-- was 'MOVE' (invalid)
+  reason_code: 'TRANSFER',
+  status_flag,
+  from_location_id,
+  to_location_id,
+  ref_type: 'MANUAL',             // <-- your enum doesn't include 'TRANSFER'
+  ref_id: null,
+  supplier_id: null,
+  customer_id: null,
+  sales_invoice_id: null,
+  sales_return_id: null,
+  putaway_batch_id: null,
+  note,
+  user_id,
+  idempotency_key: null,
+  createdAt: Sequelize.literal('CURRENT_TIMESTAMP'),
+}, { transaction: t });
       // save idem result
       await idem.row.update({
         response_table: InventoryLedger.getTableName ? InventoryLedger.getTableName() : 'InventoryLedgers',

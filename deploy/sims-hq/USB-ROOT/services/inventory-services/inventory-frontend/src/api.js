@@ -9,6 +9,13 @@ export const SUPPLIER_BASE  = `${API_ROOT}/supplier`;
 export const PRODUCT_BASE  = `${API_ROOT}/product`;
 export const MEDIA_BASE    = `${PRODUCT_BASE}/media`;
 export const MANAGEMENT_BASE = `${API_ROOT}/inventory/management`;
+export const STATUS_CHANGE_BASE = `${API_ROOT}/inventory/status-change`;
+export const MANUAL_ADD_BASE = `${API_ROOT}/inventory/manual-add`;
+export const REMOVE_DAMAGED_BASE = `${API_ROOT}/inventory/remove-damaged`;
+export const INVENTORY_MEDIA_BASE = `${API_ROOT}/inventory/media`;   
+export const RULES_BASE = `${API_ROOT}/inventory/rules`;
+
+
 export const pingInventory = () =>
   fetch(INVENTORY_PING, { credentials: 'include' });
 
@@ -217,3 +224,93 @@ export const exportTransferHistory = (params = {}) => {
 // MAP (floor→zone→rack→shelf): GET /inventory/management/map
 export const getMapHierarchy = (params = {}, opt) =>
   req(`/map`, { base: MANAGEMENT_BASE, params, ...asOpts(opt) });
+
+// STATUS CHANGE: POST /inventory/status-change
+export const createStatusChange = (body = {}, opt) =>
+  req(``, { base: STATUS_CHANGE_BASE, method: 'POST', body, ...asOpts(opt) });
+
+//optional
+{/*export const listStatusChanges   = (params = {}, opt) =>
+  req(``,            { base: STATUS_CHANGE_BASE, params, ...asOpts(opt) });
+
+export const updateStatusChange  = (id, body = {}, opt) =>
+  req(`/${encodeURIComponent(id)}`, { base: STATUS_CHANGE_BASE, method: 'PUT', body, ...asOpts(opt) });
+
+export const deleteStatusChange  = (id, opt) =>
+  req(`/${encodeURIComponent(id)}`, { base: STATUS_CHANGE_BASE, method: 'DELETE', ...asOpts(opt) });
+
+export const exportStatusChangeCSV = (params = {}) => {
+  window.open(`${STATUS_CHANGE_BASE}/export${toQS(params)}`, '_blank');
+}; */}
+
+export const listManualAdds = (params = {}, opt) =>
+  req(``, { base: MANUAL_ADD_BASE, params, ...asOpts(opt) });
+
+export const createManualAdd = (body = {}, opt) =>
+  req(``, { base: MANUAL_ADD_BASE, method: 'POST', body, ...asOpts(opt) });
+// UPDATE: PUT /inventory/manual-add/:id
+export const updateManualAdd = (id, body = {}, opt) =>
+  req(`/${encodeURIComponent(id)}`, { base: MANUAL_ADD_BASE, method: 'PUT', body, ...asOpts(opt) });
+
+// DELETE: DELETE /inventory/manual-add/:id
+export const deleteManualAdd = (id, opt) =>
+  req(`/${encodeURIComponent(id)}`, { base: MANUAL_ADD_BASE, method: 'DELETE', ...asOpts(opt) });
+
+// EXPORT: GET /inventory/manual-add/export
+export const exportManualAddCSV = (params = {}) => {
+  const url = `${MANUAL_ADD_BASE}/export${toQS(params)}`;
+  window.open(url, '_blank');
+};
+
+// (Optional) gate Manual Add behind Opening already done
+export const ensureOpeningExists = async (product_id, variant_id, opt) => {
+  const r = await checkOpeningExists({ product_id, variant_id }, opt);
+  return Boolean(r?.exists); // true => Opening done → allow Manual Add
+};
+
+// ACTION: remove damaged stock (SCRAP write-off)
+// Body: { product_id, variant_id?, location_id, qty_nos, reason, attachment_url, idempotency_key, user_id? }
+export const removeDamaged = (body = {}, opt) =>
+  req(``, { base: REMOVE_DAMAGED_BASE, method: 'POST', body, ...asOpts(opt) }); 
+
+// Build a canonical /inventory/media/<key> URL (keeps full URLs as-is)
+export function inventoryMediaURL(keyOrUrl) {
+  if (!keyOrUrl) return '';
+  const s = String(keyOrUrl);
+  if (s.startsWith('/inventory/media/') || /^https?:\/\//i.test(s)) return s;
+  return `${INVENTORY_MEDIA_BASE}/${encodeURI(s)}`;
+}
+
+// Upload an inventory attachment (photo/PDF) → returns { ok, key, url }
+export const uploadInventoryMedia = (file, { scope, refId } = {}, opt) => {
+  const fd = new FormData();
+  fd.append('file', file);
+  return req(`/upload`, {
+    base: INVENTORY_MEDIA_BASE,
+    method: 'POST',
+    body: fd,                            // FormData → handled by req()
+    params: { scope, refId },            // optional tags for your logs
+    ...asOpts(opt),
+  });
+};
+
+// READ: GET /inventory/rules
+export const listInventoryRules = (params = {}, opt) =>
+  req(``, { base: RULES_BASE, params, ...asOpts(opt) });
+
+// CREATE: POST /inventory/rules
+export const createInventoryRule = (body = {}, opt) =>
+  req(``, { base: RULES_BASE, method: 'POST', body, ...asOpts(opt) });
+
+// UPDATE: PUT /inventory/rules/:id
+export const updateInventoryRule = (id, body = {}, opt) =>
+  req(`/${encodeURIComponent(id)}`, { base: RULES_BASE, method: 'PUT', body, ...asOpts(opt) });
+
+// DELETE: DELETE /inventory/rules/:id
+export const deleteInventoryRule = (id, opt) =>
+  req(`/${encodeURIComponent(id)}`, { base: RULES_BASE, method: 'DELETE', ...asOpts(opt) });
+
+// EXPORT: GET /inventory/rules/export
+export const exportInventoryRulesCSV = (params = {}) => {
+  window.open(`${RULES_BASE}/export${toQS(params)}`, '_blank');
+};

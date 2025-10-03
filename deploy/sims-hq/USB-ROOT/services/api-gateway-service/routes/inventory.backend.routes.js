@@ -428,5 +428,252 @@ router.get(
   }
 );
 
+/* ================= INVENTORY › STATUS CHANGE (mounted under /inventory/status-change) ================= */
+
+// LIST history
+router.get(
+  '/status-change',
+  authenticate,
+  checkPermission('inventory.status_change.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/status-change', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+// CREATE status change (same shelf)
+router.post(
+  '/status-change',
+  authenticate,
+  checkPermission('inventory.status_change.create'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.post('/inventory/status-change', req.body, fwd(req))
+    );
+  }
+);
+
+// UPDATE note / reason on a status-change row
+router.put(
+  '/status-change/:id',
+  authenticate,
+  checkPermission('inventory.status_change.edit'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.put(`/inventory/status-change/${encodeURIComponent(req.params.id)}`, req.body, fwd(req))
+    );
+  }
+);
+
+// DELETE (if/when you implement reversal)
+router.delete(
+  '/status-change/:id',
+  authenticate,
+  checkPermission('inventory.status_change.delete'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.delete(`/inventory/status-change/${encodeURIComponent(req.params.id)}`, fwd(req))
+    );
+  }
+);
+
+// EXPORT CSV
+router.get(
+  '/status-change/export',
+  authenticate,
+  checkPermission('inventory.status_change.export'),
+  async (req, res) => {
+    try {
+      const r = await client.get('/inventory/status-change/export', {
+        ...fwd(req),
+        params: req.query,
+        responseType: 'arraybuffer',
+      });
+      res.set('content-type', r.headers['content-type'] || 'text/csv; charset=utf-8');
+      if (r.headers['content-disposition']) {
+        res.set('content-disposition', r.headers['content-disposition']);
+      }
+      res.status(r.status).send(r.data);
+    } catch (e) {
+      res
+        .status(e.response?.status || 500)
+        .json(e.response?.data || { error: e.message });
+    }
+  }
+);
+
+/* ================= INVENTORY › MANUAL ADD (mounted under /inventory/manual-add) ================= */
+
+// LIST
+router.get(
+  '/manual-add',
+  authenticate,
+  checkPermission('inventory.manual_add.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/manual-add', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+// CREATE
+router.post(
+  '/manual-add',
+  authenticate,
+  checkPermission('inventory.manual_add.create'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.post('/inventory/manual-add', req.body, fwd(req))
+    );
+  }
+);
+
+// UPDATE
+router.put(
+  '/manual-add/:id',
+  authenticate,
+  checkPermission('inventory.manual_add.edit'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.put(
+        `/inventory/manual-add/${encodeURIComponent(req.params.id)}`,
+        req.body,
+        fwd(req)
+      )
+    );
+  }
+);
+
+// DELETE
+router.delete(
+  '/manual-add/:id',
+  authenticate,
+  checkPermission('inventory.manual_add.delete'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.delete(
+        `/inventory/manual-add/${encodeURIComponent(req.params.id)}`,
+        fwd(req)
+      )
+    );
+  }
+);
+
+// EXPORT CSV
+router.get(
+  '/manual-add/export',
+  authenticate,
+  checkPermission('inventory.manual_add.export'),
+  async (req, res) => {
+    try {
+      const r = await client.get('/inventory/manual-add/export', {
+        ...fwd(req),
+        params: req.query,
+        responseType: 'arraybuffer',
+      });
+      res.set('content-type', r.headers['content-type'] || 'text/csv; charset=utf-8');
+      if (r.headers['content-disposition']) {
+        res.set('content-disposition', r.headers['content-disposition']);
+      }
+      res.status(r.status).send(r.data);
+    } catch (e) {
+      res.status(e.response?.status || 500)
+         .json(e.response?.data || { error: e.message });
+    }
+  }
+);
+
+
+/* ================= INVENTORY › REMOVE DAMAGED (mounted under /inventory) ================= */
+
+// CREATE: remove damaged stock (write-off SCRAP with image proof)
+/* ================= INVENTORY › REMOVE DAMAGED (mounted under /inventory) ================= */
+
+// CREATE write-off from DAMAGED (SCRAP)
+router.post(
+  '/remove-damaged',
+  authenticate,
+  checkPermission('inventory.remove_damaged.create'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.post('/inventory/remove-damaged', req.body, fwd(req))
+    );
+  }
+);
+
+/* ================= INVENTORY › RULES (mounted under /inventory) ================= */
+
+// LIST (read)
+router.get(
+  '/rules',
+  authenticate,
+  checkPermission('inventory.rules.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/rules', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+// CREATE
+router.post(
+  '/rules',
+  authenticate,
+  checkPermission('inventory.rules.edit'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.post('/inventory/rules', req.body, fwd(req))
+    );
+  }
+);
+
+// UPDATE
+router.put(
+  '/rules/:id',
+  authenticate,
+  checkPermission('inventory.rules.edit'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.put(`/inventory/rules/${encodeURIComponent(req.params.id)}`, req.body, fwd(req))
+    );
+  }
+);
+
+// DELETE
+router.delete(
+  '/rules/:id',
+  authenticate,
+  checkPermission('inventory.rules.delete'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.delete(`/inventory/rules/${encodeURIComponent(req.params.id)}`, fwd(req))
+    );
+  }
+);
+
+// EXPORT (CSV) — preserve headers
+router.get(
+  '/rules/export',
+  authenticate,
+  checkPermission('inventory.rules.export'),
+  async (req, res) => {
+    try {
+      const r = await client.get('/inventory/rules/export', {
+        ...fwd(req),
+        params: req.query,
+        responseType: 'arraybuffer',
+      });
+      res.set('content-type', r.headers['content-type'] || 'text/csv; charset=utf-8');
+      if (r.headers['content-disposition']) {
+        res.set('content-disposition', r.headers['content-disposition']);
+      }
+      res.status(r.status).send(r.data);
+    } catch (e) {
+      res.status(e.response?.status || 500)
+         .json(e.response?.data || { error: e.message });
+    }
+  }
+);
 
 export default router;

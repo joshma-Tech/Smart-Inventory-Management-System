@@ -336,8 +336,8 @@ function ShelfModal({
               borderBottom:'1px solid #E6E9EE', borderRight:'1px solid #E6E9EE' }}>Off-hand</th>
  <th style={{ textAlign:'center', padding:'10px 12px',
               borderBottom:'1px solid #E6E9EE', borderRight:'1px solid #E6E9EE' }}>Buckets</th>
- <th style={{ textAlign:'center', padding:'10px 12px',
-              borderBottom:'1px solid #E6E9EE', borderRight:'1px solid #E6E9EE', width:140 }}>Action</th>
+ {/*<th style={{ textAlign:'center', padding:'10px 12px',
+              borderBottom:'1px solid #E6E9EE', borderRight:'1px solid #E6E9EE', width:140 }}>Action</th> */}
   </tr>
 </thead>
               <tbody>
@@ -360,25 +360,22 @@ function ShelfModal({
                       {Number(r.offhand_nos ?? 0).toFixed(3)}
                     </td>
                     <td style={{ padding:'10px 12px', borderBottom:'1px solid #F3F4F6' }}>
-                      <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
-                        <span style={{ padding:'2px 8px', borderRadius:999, fontSize:12, fontWeight:700, background:'#ECFDF5', color:'#047857' }}>
-                          NORMAL: {Number(r.buckets?.NORMAL ?? 0)}
-                        </span>
-                        <span style={{ padding:'2px 8px', borderRadius:999, fontSize:12, fontWeight:700, background:'#FEF3C7', color:'#92400E' }}>
-                          DAMAGED: {Number(r.buckets?.DAMAGED ?? 0)}
-                        </span>
-                        <span style={{ padding:'2px 8px', borderRadius:999, fontSize:12, fontWeight:700, background:'#FEE2E2', color:'#991B1B' }}>
-                          REJECTED: {Number(r.buckets?.REJECTED ?? 0)}
-                        </span>
-                        <span style={{ padding:'2px 8px', borderRadius:999, fontSize:12, fontWeight:700, background:'#E5E7EB', color:'#374151' }}>
-                          DEAD: {Number(r.buckets?.DEAD ?? 0)}
-                        </span>
-                      </div>
+                     <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
+  <span style={{ padding:'2px 8px', borderRadius:999, fontSize:12, fontWeight:700, background:'#ECFDF5', color:'#047857' }}>
+    NORMAL: {Number(r.buckets?.NORMAL ?? 0)}
+  </span>
+  <span style={{ padding:'2px 8px', borderRadius:999, fontSize:12, fontWeight:700, background:'#FEF3C7', color:'#92400E' }}>
+    DAMAGED: {Number(r.buckets?.DAMAGED ?? 0)}
+  </span>
+  <span style={{ padding:'2px 8px', borderRadius:999, fontSize:12, fontWeight:700, background:'#E5E7EB', color:'#374151' }}>
+    DEAD: {Number(r.buckets?.DEAD ?? 0)}
+  </span>
+</div>
 
                     </td>
 
 
-                      {/* Action */}
+                      {/* Action 
    <td style={{ padding:'10px 12px', borderBottom:'1px solid #F3F4F6', textAlign:'right' }}>
      <button
        style={S.btnPrimary}
@@ -386,8 +383,8 @@ function ShelfModal({
        title="Transfer"
      >
        Transfer
-     </button>
-   </td>
+     </button> 
+   </td>*/}
                   </tr>
                 ))}
               </tbody>

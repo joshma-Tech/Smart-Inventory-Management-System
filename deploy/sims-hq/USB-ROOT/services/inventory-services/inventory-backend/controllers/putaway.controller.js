@@ -73,6 +73,10 @@ async function beginIdempotency(scope, idempotencyKey, reqFinger, t) {
  * Assumes only IN movements for Put-away flows here.
  */
 async function applyBalanceDeltas({ product_id, variant_id, location_id, qty_nos, status_flag }, t) {
+    // Do not post to balances/buckets for REJECTED — rejected must never enter inventory.
+if (String(status_flag || '').toUpperCase() === 'REJECTED') {
+  return;
+}
   const bucket_code = STATUS_TO_BUCKET(status_flag);
   const isNormal = bucket_code === 'NORMAL';
   const deltaOn  = isNormal ? qty_nos : 0;
@@ -194,7 +198,11 @@ if (dupCount > 0) {
       // Splits + ledger + balances
       const ledgerIds = [];
       for (const e of entries) {
-        const status_flag = toEnum(e.status, ['NORMAL', 'DAMAGED', 'REJECTED', 'DEAD'], 'NORMAL');
+        const rawStatus = String(e.status || 'NORMAL').toUpperCase();
+if (rawStatus === 'REJECTED') {
+  throw Object.assign(new Error('Rejected items cannot be put away into inventory. Return to supplier or cancel.'), { status: 400 });
+}
+const status_flag = toEnum(rawStatus, ['NORMAL', 'DAMAGED', 'DEAD'], 'NORMAL');
         const qty_nos = asDec(e.qty_nos);
         if (qty_nos <= 0) continue;
 
@@ -390,7 +398,11 @@ exports.commitReceiving = async (req, res, next) => {
       // Splits + ledger + balances
       const ledgerIds = [];
       for (const s of splits) {
-        const status_flag = toEnum(s.status, ['NORMAL', 'DAMAGED', 'REJECTED', 'DEAD'], 'NORMAL');
+        const rawStatus = String(s.status || 'NORMAL').toUpperCase();
+if (rawStatus === 'REJECTED') {
+  throw Object.assign(new Error('Rejected items cannot be put away into inventory. Keep at receiving or return to supplier.'), { status: 400 });
+}
+const status_flag = toEnum(rawStatus, ['NORMAL', 'DAMAGED', 'DEAD'], 'NORMAL');
         const qty_nos = asDec(s.qty_nos);
         if (qty_nos <= 0) continue;
 

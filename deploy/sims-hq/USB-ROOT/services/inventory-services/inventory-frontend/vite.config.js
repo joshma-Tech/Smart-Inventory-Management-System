@@ -12,6 +12,7 @@ export default defineConfig({
          './LocationsPage': './src/remote/settings.locations.jsx',
          './PutAwayPage':   './src/remote/operations.putaway.jsx',
          './InventoryManagementPage': './src/remote/operations.inventorymanagement.jsx',
+          './InventoryRulesPage': './src/remote/operations.inventoryrules.jsx',
       },
       shared: {
         react: { singleton: true, requiredVersion: false, version: '19.1.1' },

@@ -74,8 +74,13 @@
   "label": "Management",
   "route": "/inventory/operations/management",
   "permissions": ["inventory.management.view"]
-}
+},
 
+{
+  "label": "Rules",
+  "route": "/inventory/operations/rules",
+  "permissions": ["inventory.rules.view"]
+}
 
   ]
 }

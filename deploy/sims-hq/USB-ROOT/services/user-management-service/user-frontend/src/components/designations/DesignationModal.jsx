@@ -7,69 +7,28 @@ import { useEffect, useMemo, useState } from 'react';
 function splitPermName(name = '') {
   const parts = String(name).trim().toLowerCase().split('.');
   if (!parts.length) return {};
-  const resource = (parts[0] || '').trim();
-  let action = (parts[parts.length - 1] || '').trim().replace(/[-\s]+/g, '_');
+
+  // action is LAST token; resource is the rest (joined with '.')
+  const actionRaw = (parts.pop() || '').trim().replace(/[-\s]+/g, '_');
+  const resource  = parts.join('.').trim(); // e.g. "inventory.management"
 
   const alias = {
-    // --- VIEW/READ ---
-    view: 'view',
-    list: 'view',
-    read: 'view',
-    get: 'view',
-    fetch: 'view',
-    show: 'view',
-    view_all: 'view',
-
-    // --- CREATE ---
-    create: 'create',
-    add: 'create',
-    new: 'create',
-    import: 'create',
-    upload: 'create',
-    generate: 'create',
-    issue: 'create',
-
-    // --- EDIT/UPDATE ---
-    edit: 'edit',
-    update: 'edit',
-    patch: 'edit',
-    set: 'edit',
-    assign: 'edit',
-    link: 'edit',
-    unlink: 'edit',
-    map: 'edit',
-    unmap: 'edit',
-    activate: 'edit',
-    deactivate: 'edit',
-    toggle: 'edit',
-    publish: 'edit',
-    unpublish: 'edit',
-    approve: 'edit',
-    reject: 'edit',
-    restore: 'edit',
-    sync: 'edit',
-    recalc: 'edit',
-    commit: 'edit',   
-    write: 'edit',
-
-    // --- DELETE ---
-    delete: 'delete',
-    remove: 'delete',
-    destroy: 'delete',
-    archive: 'delete',
-    disable: 'delete',
-    cancel: 'delete',
-    purge: 'delete',
-
-    // --- EXPORT ---
-    export: 'export',
-    download: 'export',
-    print: 'export',
-    export_csv: 'export',
-    export_pdf: 'export',
+    // VIEW
+    view:'view', list:'view', read:'view', get:'view', fetch:'view', show:'view', view_all:'view',
+    // CREATE
+    create:'create', add:'create', new:'create', import:'create', upload:'create', generate:'create', issue:'create',
+    // EDIT
+    edit:'edit', update:'edit', patch:'edit', set:'edit', assign:'edit', link:'edit', unlink:'edit',
+    map:'edit', unmap:'edit', activate:'edit', deactivate:'edit', toggle:'edit', publish:'edit', unpublish:'edit',
+    approve:'edit', reject:'edit', restore:'edit', sync:'edit', recalc:'edit', commit:'edit', write:'edit',
+    change_status:'edit', status_change:'edit', change:'edit',
+    // DELETE
+    delete:'delete', remove:'delete', destroy:'delete', archive:'delete', disable:'delete', cancel:'delete', purge:'delete',
+    // EXPORT
+    export:'export', download:'export', print:'export', export_csv:'export', export_pdf:'export',
   };
 
-  action = alias[action] || action; // already canonical? keep it
+  const action = alias[actionRaw] || actionRaw;
   return (resource && action) ? { resource, action } : {};
 }
 
@@ -81,6 +40,17 @@ const ACTION_LABEL = {
   delete: 'Delete',
   export: 'Export',
 };
+
+
+
+function prettyResourceLabel(resource = '') {
+  return resource
+    .split('.')                       // ["inventory","management"]
+    .map(s => s.replace(/_/g, ' '))   // "purchase_orders" -> "purchase orders"
+    .map(s => s.charAt(0).toUpperCase() + s.slice(1))
+    .join(' › ');
+}
+
 
 export default function DesignationModal({
   open,
@@ -210,9 +180,7 @@ export default function DesignationModal({
 
               {matrix.map(({ resource, actions }) => (
                 <div key={resource} className="um-matrix-row">
-                  <div className="c-res">
-                    {resource.charAt(0).toUpperCase() + resource.slice(1)}
-                  </div>
+                  <div className="c-res">{prettyResourceLabel(resource)}</div>
 
                   {ACTIONS.map(a => {
                     const ids = actions[a];
