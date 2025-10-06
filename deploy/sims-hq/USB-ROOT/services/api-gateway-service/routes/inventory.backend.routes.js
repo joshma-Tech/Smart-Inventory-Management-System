@@ -676,4 +676,91 @@ router.get(
   }
 );
 
+// Resolve single (read-only)
+router.get(
+  '/rules/resolve',
+  authenticate,
+  checkPermission('inventory.rules.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/rules/resolve', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+// Bulk evaluate (read-only, POST just for payload size)
+router.post(
+  '/rules/evaluate',
+  authenticate,
+  checkPermission('inventory.rules.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.post('/inventory/rules/evaluate', req.body, fwd(req))
+    );
+  }
+);
+
+/* ================= INVENTORY › LEDGER (mounted under /inventory) ================= */
+
+// LIST entries (with filters via query)
+router.get(
+  '/ledger/entries',
+  authenticate,
+  checkPermission('inventory.ledger.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/ledger/entries', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+// KPIs / stats for current filters
+router.get(
+  '/ledger/stats',
+  authenticate,
+  checkPermission('inventory.ledger.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/ledger/stats', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+// EXPORT CSV (preserve headers)
+router.get(
+  '/ledger/export',
+  authenticate,
+  checkPermission('inventory.ledger.export'),
+  async (req, res) => {
+    try {
+      const r = await client.get('/inventory/ledger/export', {
+        ...fwd(req),
+        params: req.query,
+        responseType: 'arraybuffer',
+      });
+      res.set('content-type', r.headers['content-type'] || 'text/csv; charset=utf-8');
+      if (r.headers['content-disposition']) {
+        res.set('content-disposition', r.headers['content-disposition']);
+      }
+      res.status(r.status).send(r.data);
+    } catch (e) {
+      res.status(e.response?.status || 500)
+         .json(e.response?.data || { error: e.message });
+    }
+  }
+);
+
+// (Optional) single row detail
+router.get(
+  '/ledger/:id',
+  authenticate,
+  checkPermission('inventory.ledger.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get(`/inventory/ledger/${encodeURIComponent(req.params.id)}`, fwd(req))
+    );
+  }
+);
+
+
 export default router;

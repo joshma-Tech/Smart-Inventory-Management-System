@@ -76,7 +76,8 @@
   "path": "/inventory/operations/rules",
   "component": "InventoryRulesPage",
   "permissions": ["inventory.rules.view"]
-}
+},
+{ "path": "/inventory/operations/ledger",  "component": "InventoryLedgerPage",    "permissions": ["inventory.ledger.view"] }  
 
   ]
 

@@ -10,6 +10,7 @@ import {
   getBreadcrumbs, listLocations as listInvLocations, 
   uploadInventoryMedia,
   removeDamaged as postRemoveDamaged,
+  evaluateInventoryRules as evalRules,
 } from '../api.js';
 import InventoryMapView from './InventoryMapView.jsx';
 import InventoryManualAdd from './InventoryManualAdd.jsx';
@@ -150,6 +151,13 @@ const CHIP_HOVER_CSS = `
   }
 `;
 
+const keyPV = (p, v) => `${p}|${v ?? ''}`;
+const fmtISODate = (d) => {
+  const dt = new Date(d);
+  return Number.isNaN(dt) ? '—' : dt.toISOString().slice(0, 10);
+};
+
+
 
 
 /** barcode (display-only), taller/denser */
@@ -283,7 +291,7 @@ function ChangeStatusMini({
   submitting, error, onSubmit
 }) {
   if (!open) return null;
-  const options = ['NORMAL','DAMAGED','DEAD'].filter(s => s !== fromStatus);
+  const options = ['NORMAL','DAMAGED'].filter(s => s !== fromStatus);
   return (
     <div style={S.txBackdrop} onMouseDown={onClose}>
       <div style={S.csCard} onMouseDown={(e)=>e.stopPropagation()}>
@@ -553,7 +561,7 @@ function TransferModal({
 
              <div style={{ fontWeight:800, marginTop:14, marginBottom:6 }}>Bucket</div>
              <div style={S.radioRow}>
-               {['NORMAL','DAMAGED','DEAD'].map((code) => {
+              {['NORMAL','DAMAGED'].map((code) => {
                  const avail = maxForBucket(code);
                  return (
                    <label key={code} style={{ display:'inline-flex', alignItems:'center', gap:8, padding:'6px 10px',
@@ -670,6 +678,9 @@ const [rdPreview, setRdPreview]     = useState(''); // optional image preview
 const [rdSubmitting, setRdSubmitting] = useState(false);
 const [rdError, setRdError]         = useState('');
 
+
+const [deadMap, setDeadMap] = useState(new Map());
+
 // handle chip click → open *small* Change Status popup
 const handleChipClick = (row, fromStatus) => {
   const max = bucket(row, fromStatus);
@@ -693,7 +704,7 @@ const handleChipClick = (row, fromStatus) => {
   setCsError('');
   setCsReason('');
   setCsQty(String(max));
-  const firstOther = ['NORMAL','DAMAGED','DEAD'].find(s => s !== fromStatus) || '';
+  const firstOther = ['NORMAL','DAMAGED'].find(s => s !== fromStatus) || '';
   setCsToStatus(firstOther);
   setCsOpen(true);
 };
@@ -719,7 +730,7 @@ const openTransfer = (row) => {
   setShelfOpts([]); setShelfSel(null);
 
 // pick first non-zero bucket by default (REJECTED removed)
-const picks = ['NORMAL','DAMAGED','DEAD'];
+const picks = ['NORMAL','DAMAGED'];
   const first = picks.find((b) => Number((row?.buckets||{})[b] ?? (b==='NORMAL'? row?.on_hand_nos : 0)) > 0) || 'NORMAL';
     setTxBucket(first);
   setTxQty('');
@@ -979,6 +990,45 @@ const submitTransfer = async () => {
 
   useEffect(() => { load(); }, [load]);
 
+  useEffect(() => {
+  let alive = true;
+  (async () => {
+    if (!baseRows.length) { if (alive) setDeadMap(new Map()); return; }
+
+    // Build unique (product_id, variant_id) list
+    const seen = new Set();
+    const items = [];
+    for (const r of baseRows) {
+      const k = keyPV(r.product_id, r.variant_id ?? null);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      items.push({ product_id: r.product_id, variant_id: r.variant_id ?? null });
+    }
+
+    try {
+      const resp = await evalRules(items);
+      const arr = resp?.rows || resp?.data?.rows || [];
+      const m = new Map();
+      for (const x of arr) {
+        const d = {
+          is_dead: !!x?.dead?.is_dead,
+          age_days: x?.dead?.days_since_anchor ?? null,
+          rule_days: x?.rule?.dead_stock_days ?? null,
+          anchor_at: x?.dead?.anchor_at || null,
+        };
+        m.set(keyPV(x.product_id, x.variant_id ?? null), {
+          ...d,
+          over_days: (d.age_days ?? 0) - (d.rule_days ?? 0),
+        });
+      }
+      if (alive) setDeadMap(m);
+    } catch {
+      if (alive) setDeadMap(new Map());
+    }
+  })();
+  return () => { alive = false; };
+}, [baseRows]);
+
   // join product details
   useEffect(() => {
     let alive = true;
@@ -1012,13 +1062,19 @@ floor_id:  r.floor_id  ?? loc.floor_id,
 zone_id:   r.zone_id   ?? loc.zone_id,
 rack_id:   r.rack_id   ?? loc.rack_id,
 shelf_id:  r.shelf_id  ?? loc.shelf_id,
+
+           // 👇 NEW: attach per-(product,variant) dead status for the UI
+          dead_flag: deadMap.get(keyPV(r.product_id, r.variant_id ?? null)) || null,
+
+
+
           };
         })
       );
       if (alive) setRows(joined);
     })();
     return () => { alive = false; };
-  }, [baseRows]);
+  }, [baseRows, deadMap]);
 
   // filter + paginate
   const filtered = useMemo(() => {
@@ -1182,29 +1238,43 @@ shelf_id:  r.shelf_id  ?? loc.shelf_id,
 
                     {/* Overview (buckets) */}
                     <td style={S.td}>
-  <div style={{ display:'flex', gap: 6, flexWrap:'wrap' }}>
-    <span className="chipBtn"
-      style={S.chip('#ECFDF5','#047857')}
-      role="button"
-      onClick={() => handleChipClick(r, 'NORMAL')}
-    >
-      NORMAL: {bucket(r,'NORMAL')}
-    </span>
-    <span className="chipBtn"
-      style={S.chip('#FEF3C7','#92400E')}
-      role="button"
-      onClick={() => handleChipClick(r, 'DAMAGED')}
-    >
-      DAMAGED: {bucket(r,'DAMAGED')}
-    </span>
-    <span className="chipBtn"
-      style={S.chip('#E5E7EB','#374151')}
-      role="button"
-      onClick={() => handleChipClick(r, 'DEAD')}
-    >
-      DEAD: {bucket(r,'DEAD')}
-    </span>
+   <div style={{ display:'flex', gap: 6, flexWrap:'wrap' }}>
+    {(() => {
+      const df = r.dead_flag || {};
+      const normalStyle = df.is_dead
+        ? S.chip('#FEE2E2', '#B91C1C')  // RED when dead
+        : S.chip('#ECFDF5', '#047857'); // GREEN when ok
+      return (
+        <>
+          <span
+            className="chipBtn"
+            style={normalStyle}
+            role="button"
+           onClick={() => handleChipClick(r, 'NORMAL')}
+            title={df.is_dead ? 'Normal stock is considered dead' : 'Normal stock is healthy'}
+          >
+            NORMAL: {bucket(r,'NORMAL')}
+          </span>
+          <span
+            className="chipBtn"
+            style={S.chip('#FEF3C7','#92400E')}
+            role="button"
+            onClick={() => handleChipClick(r, 'DAMAGED')}
+          >
+            DAMAGED: {bucket(r,'DAMAGED')}
+          </span>
+        </>
+      );
+    })()}
   </div>
+  {r.dead_flag?.is_dead && (
+    <div style={{ ...S.small, marginTop: 6, color: '#B91C1C' }}>
+      Dead for {Math.max(0, (r.dead_flag.over_days ?? 0))} days
+      {' '}(<strong>age</strong> {r.dead_flag.age_days ?? '—'}d
+      {' '}· <strong>rule</strong> {r.dead_flag.rule_days ?? '—'}d
+      {r.dead_flag.anchor_at ? ` · anchor ${fmtISODate(r.dead_flag.anchor_at)}` : ''})
+    </div>
+  )}
 </td>
 
                     {/* Action */}

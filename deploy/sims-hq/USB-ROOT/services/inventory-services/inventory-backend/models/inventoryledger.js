@@ -79,5 +79,38 @@ module.exports = (sequelize, DataTypes) => {
     }
   );
 
+  // Keep dead-stock rollup fresh whenever a ledger row is created
+InventoryLedger.addHook('afterCreate', async (led, { transaction }) => {
+  try {
+    if (String(led.status_flag).toUpperCase() !== 'NORMAL') return;
+
+    const vId = led.variant_id ?? 0;
+    const ts  = new Date(led.get ? led.get('createdAt') : led.createdAt); // ✅ ensure Date
+
+    if (led.movement_type === 'IN') {
+      await sequelize.query(`
+        INSERT INTO InventoryDeadstockRollups
+          (product_id, variant_id, last_in_at_normal, createdAt, updatedAt)
+        VALUES (:p, :v, :ts, NOW(), NOW())
+        ON DUPLICATE KEY UPDATE
+          last_in_at_normal = GREATEST(last_in_at_normal, VALUES(last_in_at_normal)),
+          updatedAt = NOW()
+      `, { replacements: { p: led.product_id, v: vId, ts }, transaction });
+    } else if (led.movement_type === 'OUT' && led.to_location_id == null) {
+      await sequelize.query(`
+        INSERT INTO InventoryDeadstockRollups
+          (product_id, variant_id, last_out_at_normal, createdAt, updatedAt)
+        VALUES (:p, :v, :ts, NOW(), NOW())
+        ON DUPLICATE KEY UPDATE
+          last_out_at_normal = GREATEST(last_out_at_normal, VALUES(last_out_at_normal)),
+          updatedAt = NOW()
+      `, { replacements: { p: led.product_id, v: vId, ts }, transaction });
+    }
+  } catch (e) {
+    console.error('deadstock rollup hook failed:', e?.message || e);
+  }
+});
+
+
   return InventoryLedger;
 };

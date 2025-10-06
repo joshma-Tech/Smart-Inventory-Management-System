@@ -56,7 +56,6 @@ const newSplitRow = () => ({
 const STATUS_OPTIONS = [
   { value: "NORMAL",  label: "Normal (sellable)" },
   { value: "DAMAGED", label: "Damaged" },
-  { value: "DEAD",    label: "Dead" },        // add back
   // remove "REJECTED"
 ];
 

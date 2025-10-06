@@ -11,4 +11,7 @@ router.put('/:id',     rulesController.update);      // update
 router.delete('/:id',  rulesController.remove);      // delete
 router.get('/export',  rulesController.exportCSV);   // export
 
+router.get('/resolve',   rulesController.resolve);     // effective rule + flags
+router.post('/evaluate', rulesController.bulkResolve); // bulk for tables
+
 module.exports = router;

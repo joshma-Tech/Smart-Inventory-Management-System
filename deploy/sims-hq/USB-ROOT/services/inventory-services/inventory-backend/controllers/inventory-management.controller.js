@@ -42,7 +42,7 @@ async function beginIdempotency(scope, idempotencyKey, reqFinger, t) {
       idempotency_key: idempotencyKey,
       request_fingerprint: reqFinger || null,
       used_at: Sequelize.literal('CURRENT_TIMESTAMP'),
-      createdAt: Sequelize.literal('CURRENT_TIMESTAMP'),
+      //createdAt: Sequelize.literal('CURRENT_TIMESTAMP'),
     }, { transaction: t });
     return { replay: false, row };
   } catch (err) {

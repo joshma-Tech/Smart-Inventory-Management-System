@@ -313,7 +313,7 @@ exports.create = async (req, res, next) => {
           note,
           user_id,
           idempotency_key: null,
-          createdAt: Sequelize.literal('CURRENT_TIMESTAMP'),
+         // createdAt: Sequelize.literal('CURRENT_TIMESTAMP'),
         }, { transaction: t });
 
         // save idem result

@@ -80,7 +80,8 @@
   "label": "Rules",
   "route": "/inventory/operations/rules",
   "permissions": ["inventory.rules.view"]
-}
+},
+{ "label": "Ledger",     "route": "/inventory/operations/ledger",   "permissions": ["inventory.ledger.view"] }  
 
   ]
 }

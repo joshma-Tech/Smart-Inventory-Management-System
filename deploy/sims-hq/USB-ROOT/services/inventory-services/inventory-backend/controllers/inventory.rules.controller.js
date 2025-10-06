@@ -4,6 +4,8 @@ const {
   Sequelize,
   sequelize,
   InventoryRule,
+  InventoryDeadstockRollup,
+  InventoryBalance,
 } = require('../models');
 
 const { Op } = Sequelize;
@@ -19,6 +21,8 @@ const asBool = (v) => {
 const asInt = (v) => (v === null || v === undefined || v === '' ? null : Number.parseInt(v, 10));
 const asDec = (v) => (v === null || v === undefined || v === '' ? null : Number.parseFloat(v));
 const normNullVariant = (v) => (v === undefined ? undefined : (v === null || v === '' || String(v).toLowerCase() === 'null') ? null : v);
+const daysBetween = (a, b) => Math.floor((a.getTime() - b.getTime()) / 86400000);
+
 
 /* Basic field validation per spec */
 function validateRuleFields({ min_stock_qty, max_stock_qty, dead_stock_days }) {
@@ -261,6 +265,146 @@ exports.exportCSV = async (req, res, next) => {
     res.setHeader('Content-Disposition', 'attachment; filename="inventory-rules.csv"');
     res.send(csv.join('\n'));
   } catch (err) {
+    next(err);
+  }
+};
+
+async function effectiveRuleFor(product_id, variant_id) {
+  // prefer variant rule, fallback to product-level (variant_id NULL)
+  const v = variant_id === undefined ? undefined : (variant_id === null ? null : variant_id);
+  let rule = null;
+  if (v !== null && v !== undefined) {
+    rule = await InventoryRule.findOne({ where: { product_id, variant_id: v, active: true } });
+  }
+  if (!rule) {
+    rule = await InventoryRule.findOne({ where: { product_id, variant_id: null, active: true } });
+  }
+  return rule;
+}
+
+async function sumNormalQty(product_id, variant_id) {
+  const where = { product_id };
+  if (variant_id === undefined) {
+    // leave variant filter off
+  } else if (variant_id === null) {
+    where.variant_id = null;
+  } else {
+    where.variant_id = variant_id;
+  }
+  const row = await InventoryBalance.findOne({
+    attributes: [[sequelize.fn('COALESCE', sequelize.fn('SUM', sequelize.col('on_hand_nos')), 0), 'qty']],
+    where,
+    raw: true,
+  });
+  return Number.parseFloat(row?.qty || 0);
+}
+
+async function fetchDeadstockAnchor(product_id, variant_id) {
+  // rollup table uses 0 for "no variant" (per your model); be robust and try both 0 & NULL
+  const { Op } = Sequelize;
+  const keys = variant_id == null ? [0, null] : [variant_id];
+  const r = await InventoryDeadstockRollup.findOne({
+    where: { product_id, variant_id: { [Op.in]: keys } },
+    raw: true,
+  });
+  if (!r) return { last_out: null, last_in: null, anchor: null };
+  const last_out = r.last_out_at_normal ? new Date(r.last_out_at_normal) : null;
+  const last_in  = r.last_in_at_normal  ? new Date(r.last_in_at_normal)  : null;
+  // primary: last external OUT; fallback: last IN
+  const anchor = last_out || last_in || null;
+  return { last_out, last_in, anchor };
+}
+
+// -------- /rules/resolve ----------
+exports.resolve = async (req, res, next) => {
+  try {
+    const product_id = Number(req.query.product_id);
+    const variant_id = normNullVariant(req.query.variant_id); // already defined above
+    if (!product_id || Number.isNaN(product_id)) {
+      const e = new Error('product_id is required'); e.status = 400; throw e;
+    }
+
+    const rule = await effectiveRuleFor(product_id, variant_id);
+    const normalQty = await sumNormalQty(product_id, variant_id);
+    const { last_out, last_in, anchor } = await fetchDeadstockAnchor(product_id, variant_id);
+
+    let is_dead = false, days_since_anchor = null;
+    if (rule?.dead_stock_days != null && normalQty > 0 && anchor) {
+      days_since_anchor = daysBetween(new Date(), anchor);
+      is_dead = days_since_anchor >= Number(rule.dead_stock_days);
+    }
+
+    const below_min = rule?.min_stock_qty != null ? normalQty < Number(rule.min_stock_qty) : false;
+    const above_max = rule?.max_stock_qty != null ? normalQty > Number(rule.max_stock_qty) : false;
+
+    return res.json({
+      ok: true,
+      product_id,
+      variant_id: variant_id ?? null,
+      rule,
+      qty: { normal_on_hand: normalQty },
+      dead: {
+        last_out_at_normal: last_out,
+        last_in_at_normal:  last_in,
+        anchor_at: anchor,
+        days_since_anchor,
+        is_dead,
+      },
+      flags: { below_min, above_max },
+    });
+  } catch (err) {
+    if (!err.status) err.status = 500;
+    next(err);
+  }
+};
+
+// -------- /rules/evaluate (bulk) ----------
+exports.bulkResolve = async (req, res, next) => {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (!items.length) return res.json({ ok: true, rows: [] });
+
+    const rows = [];
+    for (const it of items) {
+      const product_id = Number(it.product_id);
+      const variant_id = normNullVariant(it.variant_id);
+      if (!product_id || Number.isNaN(product_id)) {
+        rows.push({ product_id: it.product_id, variant_id: it.variant_id ?? null, error: 'product_id invalid' });
+        continue;
+      }
+
+      const rule = await effectiveRuleFor(product_id, variant_id);
+      const normalQty = await sumNormalQty(product_id, variant_id);
+      const { last_out, last_in, anchor } = await fetchDeadstockAnchor(product_id, variant_id);
+
+      let is_dead = false, days_since_anchor = null;
+      if (rule?.dead_stock_days != null && normalQty > 0 && anchor) {
+        days_since_anchor = daysBetween(new Date(), anchor);
+        is_dead = days_since_anchor >= Number(rule.dead_stock_days);
+      }
+
+      const below_min = rule?.min_stock_qty != null ? normalQty < Number(rule.min_stock_qty) : false;
+      const above_max = rule?.max_stock_qty != null ? normalQty > Number(rule.max_stock_qty) : false;
+
+      rows.push({
+        product_id,
+        variant_id: variant_id ?? null,
+        rule,
+        qty: { normal_on_hand: normalQty },
+        dead: {
+          last_out_at_normal: last_out,
+          last_in_at_normal:  last_in,
+          anchor_at: anchor,
+          days_since_anchor,
+          is_dead,
+        },
+        flags: { below_min, above_max },
+      });
+    }
+
+    return res.json({ ok: true, rows });
+  } catch (err) {
+    if (!err.status) err.status = 500;
     next(err);
   }
 };

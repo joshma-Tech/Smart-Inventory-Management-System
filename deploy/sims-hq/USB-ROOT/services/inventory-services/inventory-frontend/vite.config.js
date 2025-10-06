@@ -13,6 +13,7 @@ export default defineConfig({
          './PutAwayPage':   './src/remote/operations.putaway.jsx',
          './InventoryManagementPage': './src/remote/operations.inventorymanagement.jsx',
           './InventoryRulesPage': './src/remote/operations.inventoryrules.jsx',
+          './InventoryLedgerPage': './src/remote/operations.inventoryledger.jsx',
       },
       shared: {
         react: { singleton: true, requiredVersion: false, version: '19.1.1' },
@@ -27,6 +28,7 @@ export default defineConfig({
     minify: false,
     modulePreload: false,
     cssCodeSplit: true,
+  
   },
   server: {
     host: true,

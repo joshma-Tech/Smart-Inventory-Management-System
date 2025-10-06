@@ -10,6 +10,7 @@ const inventoryStatusChangeRoutes = require('./routes/inventory-status-change.ro
 const manualAddRoutes = require('./routes/inventory-manual-add.routes');
 const invRemoveDamagedRoutes = require('./routes/Inventory-remove-damaged.route');
 const inventoryRulesRoutes = require('./routes/inventory-rules.routes');
+const inventoryLedgerRoutes = require('./routes/inventory-ledger.routes');
 
 const app = express();
 app.use(express.json());
@@ -25,6 +26,8 @@ app.use('/inventory/status-change', inventoryStatusChangeRoutes);
 app.use('/inventory/manual-add', manualAddRoutes);
 app.use('/inventory/remove-damaged', invRemoveDamagedRoutes);
 app.use('/inventory/rules', inventoryRulesRoutes);
+app.use('/inventory/ledger', inventoryLedgerRoutes);
+
 // 404 + errors
 app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((err, _req, res, _next) => {

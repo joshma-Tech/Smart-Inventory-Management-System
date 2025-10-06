@@ -191,7 +191,7 @@ if (dupCount > 0) {
         note: null,
         user_id: entries[0].user_id ?? null,
         idempotency_key: idempotency_key || null,
-        createdAt: Sequelize.literal('CURRENT_TIMESTAMP'),
+        //createdAt: Sequelize.literal('CURRENT_TIMESTAMP'),
         committed_at: null,
       }, { transaction: t });
 

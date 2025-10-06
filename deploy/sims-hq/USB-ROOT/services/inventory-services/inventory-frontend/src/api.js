@@ -14,7 +14,7 @@ export const MANUAL_ADD_BASE = `${API_ROOT}/inventory/manual-add`;
 export const REMOVE_DAMAGED_BASE = `${API_ROOT}/inventory/remove-damaged`;
 export const INVENTORY_MEDIA_BASE = `${API_ROOT}/inventory/media`;   
 export const RULES_BASE = `${API_ROOT}/inventory/rules`;
-
+export const LEDGER_BASE = `${API_ROOT}/inventory/ledger`;
 
 export const pingInventory = () =>
   fetch(INVENTORY_PING, { credentials: 'include' });
@@ -314,3 +314,35 @@ export const deleteInventoryRule = (id, opt) =>
 export const exportInventoryRulesCSV = (params = {}) => {
   window.open(`${RULES_BASE}/export${toQS(params)}`, '_blank');
 };
+
+// ---- Dead-stock / effective rule helpers ----
+
+// GET /inventory/rules/resolve?product_id=&variant_id=
+// NOTE: to target the product-level rule, pass variant_id as the *string* 'null'
+const withVariantParam = (variant_id) =>
+  (variant_id === undefined) ? {} : { variant_id: (variant_id === null ? 'null' : variant_id) };
+
+export const resolveInventoryRule = ({ product_id, variant_id }, opt) =>
+  req(`/resolve`, {
+    base: RULES_BASE,
+    params: { product_id, ...withVariantParam(variant_id) },
+    ...asOpts(opt),
+  });
+
+// POST /inventory/rules/evaluate  { items: [{ product_id, variant_id? }, ...] }
+export const evaluateInventoryRules = (items = [], opt) =>
+  req(`/evaluate`, {
+    base: RULES_BASE,
+    method: 'POST',
+    body: { items },
+    ...asOpts(opt),
+  });
+
+export const listLedgerEntries = (params = {}, opt) =>
+  req(`/entries`, { base: LEDGER_BASE, params, ...asOpts(opt) });
+
+export const getLedgerStats = (params = {}, opt) =>
+  req(`/stats`, { base: LEDGER_BASE, params, ...asOpts(opt) });
+
+export const exportLedgerCSV = (params = {}) =>
+  window.open(`${LEDGER_BASE}/export${toQS(params)}`, '_blank');
