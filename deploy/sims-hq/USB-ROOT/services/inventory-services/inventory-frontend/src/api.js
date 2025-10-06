@@ -15,6 +15,7 @@ export const REMOVE_DAMAGED_BASE = `${API_ROOT}/inventory/remove-damaged`;
 export const INVENTORY_MEDIA_BASE = `${API_ROOT}/inventory/media`;   
 export const RULES_BASE = `${API_ROOT}/inventory/rules`;
 export const LEDGER_BASE = `${API_ROOT}/inventory/ledger`;
+export const INSIGHTS_BASE = `${API_ROOT}/inventory/insights`;
 
 export const pingInventory = () =>
   fetch(INVENTORY_PING, { credentials: 'include' });
@@ -346,3 +347,22 @@ export const getLedgerStats = (params = {}, opt) =>
 
 export const exportLedgerCSV = (params = {}) =>
   window.open(`${LEDGER_BASE}/export${toQS(params)}`, '_blank');
+
+// GET /inventory/insights/product-insights/topline
+export const getToplineInsights = (params = {}, opt) =>
+  req(`/product-insights/topline`, { base: INSIGHTS_BASE, params, ...(opt || {}) });
+
+// GET /inventory/insights/products/:product_id/insights?variant_id=
+export const getProductInsights = (product_id, variant_id, opt) =>
+  req(`/products/${encodeURIComponent(product_id)}/insights`, {
+    base: INSIGHTS_BASE,
+    params: variant_id ? { variant_id } : {},
+    ...(opt || {}),
+  });
+
+// GET /inventory/insights/products/:product_id/report.pdf?variant_id=  (download)
+export const exportProductInsightsPdf = (product_id, variant_id) => {
+  const qs = toQS(variant_id ? { variant_id } : {});
+  const url = `${INSIGHTS_BASE}/products/${encodeURIComponent(product_id)}/report.pdf${qs}`;
+  window.open(url, '_blank');
+};

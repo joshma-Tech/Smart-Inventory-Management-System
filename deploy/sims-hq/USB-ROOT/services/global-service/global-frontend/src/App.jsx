@@ -14,6 +14,9 @@ import InventoryPutAway from './pages/putaway.jsx';
 import InventoryManagement from './pages/inventorymanagement.jsx';
 import InventoryRules from './pages/inventoryrules.jsx';
 import InventoryLedger from './pages/inventoryledger.jsx';
+import ProductInsights from './pages/productinsights.jsx';
+
+
 import './index.css';
 
 // Product pages are local wrappers that lazy-load the remote inside themselves
@@ -114,7 +117,7 @@ export default function App() {
 <Route path="/inventory/operations/putaway" element={<InventoryPutAway />} />
 <Route path="/inventory/operations/management" element={<InventoryManagement />} />
 <Route path="/inventory/operations/ledger" element={<InventoryLedger />} />
-
+<Route path="/inventory/operations/insights" element={<ProductInsights />} />
 
 
 {/* Catch-all */}

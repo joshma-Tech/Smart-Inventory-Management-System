@@ -14,6 +14,7 @@ export default defineConfig({
          './InventoryManagementPage': './src/remote/operations.inventorymanagement.jsx',
           './InventoryRulesPage': './src/remote/operations.inventoryrules.jsx',
           './InventoryLedgerPage': './src/remote/operations.inventoryledger.jsx',
+          './InventoryInsightsPage': './src/remote/operations.inventoryinsights.jsx',
       },
       shared: {
         react: { singleton: true, requiredVersion: false, version: '19.1.1' },

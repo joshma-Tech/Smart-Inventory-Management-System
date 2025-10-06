@@ -81,7 +81,9 @@
   "route": "/inventory/operations/rules",
   "permissions": ["inventory.rules.view"]
 },
-{ "label": "Ledger",     "route": "/inventory/operations/ledger",   "permissions": ["inventory.ledger.view"] }  
+{ "label": "Ledger",     "route": "/inventory/operations/ledger",   "permissions": ["inventory.ledger.view"] },
+ { "label": "Product Insights", "route": "/inventory/operations/insights",
+      "permissions": ["inventory.product_insights.view"] }
 
   ]
 }

@@ -67,6 +67,7 @@ services:
       - purchase-backend
       - product-service
       - inventory-backend 
+      - redis
 
     environment:
       - NODE_ENV=development
@@ -85,6 +86,7 @@ services:
       - MINIO_INVENTORY_BUCKET=inventory-attachments
       - MINIO_USE_SSL=false
       - MINIO_REGION=us-east-1
+      - REDIS_URL=redis://redis:6379
     volumes:
       - ./services/api-gateway-service:/app
       - usb-root_setup_env:/app/env
@@ -300,6 +302,7 @@ services:
     restart: unless-stopped
     depends_on:
       - inventory-mysql   # or create a separate inventory-mysql if you prefer
+      - redis
     volumes:
       - inventory_env:/app/env
     environment:                      
@@ -309,6 +312,7 @@ services:
       MINIO_INVENTORY_BUCKET: inventory-attachments
       MINIO_USE_SSL: "false"
       MINIO_REGION: us-east-1
+      REDIS_URL: redis://redis:6379
     networks:
       - sims-network
 
@@ -321,6 +325,35 @@ services:
       - api-gateway-service
     networks:
       - sims-network
+
+  # --- REDIS (cache) ---
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    command: ["redis-server","--appendonly","yes"]
+    volumes:
+      - redis-data:/data
+    networks:
+      - sims-network
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+    # ports: ["6379:6379"]   # keep commented (not needed)
+
+  # --- RedisInsight (GUI) ---
+  redisinsight:
+    image: redis/redisinsight:latest
+    container_name: redisinsight
+    depends_on:
+      - redis
+    ports:
+      - "5540:5540"
+    networks:
+      - sims-network
+    volumes:
+      - redisinsight-data:/data
 
 
   # --- MINIO (S3-compatible object storage) ---
@@ -409,10 +442,12 @@ volumes:
   inventory_env:
     external: true
 
+  redis-data:
+  redisinsight-data: {}   
 
 
   minio-data:   
-   driver: local
+    driver: local
  #database voulme folders
   user-mysql-data:
   product-mysql-data:

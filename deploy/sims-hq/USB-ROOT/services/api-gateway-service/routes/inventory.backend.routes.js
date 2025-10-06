@@ -762,5 +762,65 @@ router.get(
   }
 );
 
+/* ================= PRODUCT INSIGHTS (mounted under /inventory/insights) ================= */
+
+// Topline chips (all products)
+router.get(
+  '/insights/product-insights/topline',
+  authenticate,
+  checkPermission('inventory.product_insights.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/insights/product-insights/topline', {
+        ...fwd(req),
+        params: req.query,
+      })
+    );
+  }
+);
+
+// One product/variant insights
+router.get(
+  '/insights/products/:product_id/insights',
+  authenticate,
+  checkPermission('inventory.product_insights.view'),
+  async (req, res) => {
+    const id = encodeURIComponent(req.params.product_id);
+    await handle(res, () =>
+      client.get(`/inventory/insights/products/${id}/insights`, {
+        ...fwd(req),
+        params: req.query,
+      })
+    );
+  }
+);
+
+// PDF export (stream bytes, preserve headers)
+router.get(
+  '/insights/products/:product_id/report.pdf',
+  authenticate,
+  checkPermission('inventory.product_insights.export'),
+  async (req, res) => {
+    try {
+      const id = encodeURIComponent(req.params.product_id);
+      const r = await client.get(`/inventory/insights/products/${id}/report.pdf`, {
+    ...fwd(req),
+    params: req.query,
+    responseType: 'arraybuffer',
+    timeout: 30000, // PDFs need a bit more headroom
+  });
+      res.set('content-type', r.headers['content-type'] || 'application/pdf');
+      if (r.headers['content-disposition']) {
+        res.set('content-disposition', r.headers['content-disposition']);
+      }
+      res.status(r.status).send(r.data);
+    } catch (e) {
+      res
+        .status(e.response?.status || 500)
+        .json(e.response?.data || { error: e.message });
+    }
+  }
+);
+
 
 export default router;
