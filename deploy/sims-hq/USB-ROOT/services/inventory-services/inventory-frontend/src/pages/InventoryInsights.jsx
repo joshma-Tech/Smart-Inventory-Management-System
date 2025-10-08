@@ -1,6 +1,6 @@
 // services/inventory-services/inventory-frontend/src/pages/InventoryInsights.jsx
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Download, Boxes, Package, Activity, XCircle, Plus } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Search, Download, XCircle, Plus } from 'lucide-react';
 import {
   getToplineInsights,
   listProducts,
@@ -8,10 +8,8 @@ import {
   getProduct,
   getProductInsights,
   getStock as getMgmtStock,
-  exportProductInsightsPdf,
   mediaURL,
   resolveInventoryRule,
-  getBreadcrumbs,  
 } from '../api.js';
  import 'chart.js/auto';
  import { Bar as BarChartJS, Pie as PieChartJS } from 'react-chartjs-2';
@@ -165,6 +163,7 @@ const S = {
 
 /* ---------------- main component ---------------- */
 export default function InventoryInsights() {
+
   // Find Product → Variant → show insights
   const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [variantPickerOpen, setVariantPickerOpen] = useState(false);
@@ -341,25 +340,15 @@ const scrappedLT = Number(
   const byLocation = insights.data?.locations || [];
 
   /* ---------- export PDF ---------- */
-  async function doExport() {
-    if (!selectedProduct?.id) return;
-    try {
-      const r = await exportProductInsightsPdf({ product_id: selectedProduct.id, variant_id: variantId || undefined });
-      const url = r?.url || r?.data?.url;
-      if (url) { window.open(url, '_blank'); return; }
-      // blob fallback
-      const blob = r instanceof Blob ? r : (r?.data instanceof Blob ? r.data : null);
-      if (blob) {
-        const u = URL.createObjectURL(blob);
-        window.open(u, '_blank');
-        setTimeout(() => URL.revokeObjectURL(u), 60_000);
-        return;
-      }
-      alert('Export finished but no URL returned. Check server response.');
-    } catch (e) {
-      alert(e?.message || 'Export failed');
-    }
-  }
+ function doExport() {
+  if (!selectedProduct?.id) return;
+  // Let charts/layout settle before printing
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => window.print());
+  });
+}
+
+
 
   /* ---------------- sub-components ---------------- */
     const ToplineCard = () => (
@@ -409,15 +398,16 @@ const scrappedLT = Number(
       <div style={S.cardHead}>
         <span>Select Product</span>
         <div style={{ flex: 1 }} />
-        <button style={S.btn} onClick={() => setProductPickerOpen(true)}>
+        <button className="no-print" style={S.btn} onClick={() => setProductPickerOpen(true)}>
           <Search size={16}/> {selectedProduct ? 'Change Product' : 'Find Product'}
         </button>
-        {selectedProduct && (
-          <button style={{ ...S.btn, marginLeft: 6 }} onClick={() => setVariantPickerOpen(true)}>
-            <Plus size={16}/> {variantId != null ? 'Change Variant' : 'Choose Variant'}
-          </button>
-        )}
-        <button style={{ ...S.btn, marginLeft: 8 }} onClick={doExport} disabled={!selectedProduct} title={selectedProduct ? 'Export PDF' : 'Pick a product first'}>
+         {selectedProduct && (
+ <button className="no-print" style={{ ...S.btn, marginLeft: 6 }} onClick={() => setVariantPickerOpen(true)}>
+   <Plus size={16}/> {variantId != null ? 'Change Variant' : 'Choose Variant'}
+ </button>
+ )}
+ <button className="no-print" style={{ ...S.btn, marginLeft: 8 }} onClick={doExport} disabled={!selectedProduct}>
+
           <Download size={16}/> Export PDF
         </button>
       </div>
@@ -425,7 +415,7 @@ const scrappedLT = Number(
       {!selectedProduct ? (
         <div style={{ ...S.cardBody, ...S.hero }}>Select a product to begin.</div>
       ) : (
-        <div style={{ ...S.cardBody, display: 'grid', gridTemplateColumns: '420px 1fr', gap: 14, alignItems: 'start' }}>
+        <div className="two-col" style={{ ...S.cardBody, display: 'grid', gridTemplateColumns: '420px 1fr', gap: 14, alignItems: 'start' }}>
 <div>
   {display.image_url ? (
     <img
@@ -790,7 +780,7 @@ const WaterLevelCard = () => {
   return (
     <div style={S.card}>
       <div style={S.cardHead}>Breakdown</div>
-      <div style={{ ...S.cardBody, display: 'grid', gridTemplateColumns: 'minmax(320px, 420px) 1fr', gap: 16 }}>
+      <div className="two-col" style={{ ...S.cardBody, display: 'grid', gridTemplateColumns: 'minmax(320px, 420px) 1fr', gap: 16 }}>
         {/* Status mix */}
         <div style={{ border: '1px solid #F3F4F6', borderRadius: 10, padding: 10 }}>
           <div style={{ fontWeight: 800, marginBottom: 8 }}>Status mix</div>
@@ -939,7 +929,7 @@ const WaterLevelCard = () => {
         ) : null}
       </div>
 
-      <div style={S.grid}>
+      <div style={S.grid} className="print-area">
         <ToplineCard />
         <ProductHeaderCard />
         {insights.loading && (
@@ -960,6 +950,29 @@ const WaterLevelCard = () => {
       {/* pickers */}
       <ProductPicker />
       <VariantPicker />
+<style>{`
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .no-print { display: none !important; }
+
+  /* Hide everything but keep layout for ancestors */
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+
+  /* Ensure the print area isn’t clipped */
+  .print-area { position: static !important; overflow: visible !important; }
+
+  /* Collapse 2-col sections to 1-col so nothing is cut off */
+  .two-col { grid-template-columns: 1fr !important; gap: 6mm !important; }
+
+  /* Make charts/images fit the page width */
+  img, canvas { max-width: 100% !important; height: auto !important; }
+
+  /* Optional: avoid page breaks inside cards (add className="card" to card wrappers to use) */
+  .card { break-inside: avoid; page-break-inside: avoid; }
+}
+`}</style>
     </div>
   );
 }

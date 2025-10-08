@@ -313,6 +313,7 @@ services:
       MINIO_USE_SSL: "false"
       MINIO_REGION: us-east-1
       REDIS_URL: redis://redis:6379
+      FRONTEND_PRINT_URL: http://inventory-frontend
     networks:
       - sims-network
 

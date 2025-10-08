@@ -11,6 +11,11 @@ RUN npm install
 # Copy source
 COPY . .
 
+# Install Chromium dependencies
+COPY docker/install-chromium-deps.sh /app/docker/install-chromium-deps.sh
+RUN chmod +x /app/docker/install-chromium-deps.sh && /app/docker/install-chromium-deps.sh
+
+
 # Add entrypoint script and make it executable
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 

@@ -360,9 +360,17 @@ export const getProductInsights = (product_id, variant_id, opt) =>
     ...(opt || {}),
   });
 
-// GET /inventory/insights/products/:product_id/report.pdf?variant_id=  (download)
-export const exportProductInsightsPdf = (product_id, variant_id) => {
-  const qs = toQS(variant_id ? { variant_id } : {});
+// GET /inventory/insights/products/:product_id/report.pdf?variant_id=
+// Returns: { ok, status, contentType, blob }
+export const exportProductInsightsPdf = async ({ product_id, variant_id } = {}, opt) => {
+  const qs  = toQS(variant_id ? { variant_id } : {});
   const url = `${INSIGHTS_BASE}/products/${encodeURIComponent(product_id)}/report.pdf${qs}`;
-  window.open(url, '_blank');
+  const res = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+    ...(opt || {}),
+  });
+  const contentType = res.headers.get('content-type') || 'application/octet-stream';
+  const blob = await res.blob(); // can be PDF or JSON error
+  return { ok: res.ok, status: res.status, contentType, blob };
 };

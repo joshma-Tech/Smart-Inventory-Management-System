@@ -3,7 +3,6 @@
 const Joi = require('joi');
 const dayjs = require('dayjs');
 const puppeteer = require('puppeteer');
-
 const {
   Sequelize,
   sequelize,
@@ -15,7 +14,9 @@ const {
 } = require('../models');
 
 const { get, set, makeKey } = require('../lib/cache');
-
+// top
+const fs = require('fs');
+const path = require('path');
 const asDec = (v) => Number.parseFloat(v || 0) || 0;
 
 const idSchema = Joi.object({
@@ -26,6 +27,24 @@ const idSchema = Joi.object({
     .try(Joi.number().integer().positive(), Joi.string().trim())
     .optional(),
 });
+
+// --- use controller directly instead of HTTP ---
+async function loadInsightsDirect(product_id, variant_id) {
+  return new Promise(async (resolve, reject) => {
+    const req = { params: { product_id }, query: { variant_id } };
+    const res = {
+      _status: 200,
+      status(c) { this._status = c; return this; },
+      json(body) {
+        if (this._status && this._status !== 200) {
+          return reject(new Error(`HTTP ${this._status}`));
+        }
+        resolve(body);
+      },
+    };
+    try { await exports.insights(req, res); } catch (e) { reject(e); }
+  });
+}
 
 // Sum absolute quantity from InventoryLedger using the correct signed column
 async function sumLedgerQty(where) {
@@ -398,8 +417,10 @@ const header = {
   }
 };
 
-/* ───────────── PDF (unchanged; uses same shape) ───────────── */
+/* ───────────── PDF: render front-end print page ───────────── */
 exports.reportPdf = async (req, res) => {
+  let browser;
+  let page;
   try {
     const { error, value } = idSchema.validate({
       product_id: req.params.product_id,
@@ -407,49 +428,97 @@ exports.reportPdf = async (req, res) => {
     });
     if (error) return res.status(400).json({ error: error.message });
 
-    // You could call exports.insights logic here; for brevity just light stub
-    const insightsData = {
-      header: { product_id: value.product_id, variant_id: value.variant_id || null, locations: 0, name: '', sku: '' },
-      waterLevel: { min: 0, current: 0, max: 0, badge: 'OK' },
-      kpis: { sellable: 0, damaged: 0, dead: 0, totalCurrent: 0, netSold: 0, scrapped: 0 },
-      locations: [],
-      statusMix: [],
-      outflow: [],
-      problemShelves: [],
-    };
+    // Frontend print page base (REQUIRED): e.g. http://127.0.0.1:40001
+    const uiBase = process.env.FRONTEND_PRINT_URL;
+    if (!uiBase) {
+      return res.status(500).json({
+        error: 'Failed to render PDF',
+        detail: 'FRONTEND_PRINT_URL not set',
+      });
+    }
 
-    const html = `
-      <html><head><meta charset="utf-8"/><title>Product Report</title>
-      <style>body{font-family:Arial,sans-serif;font-size:12px;margin:24px}
-      .chip{display:inline-block;padding:4px 8px;border-radius:12px;border:1px solid #ccc;margin:2px 6px 6px 0}
-      .card{border:1px solid #eee;border-radius:10px;padding:12px;margin-top:12px}</style>
-      </head><body>
-      <h1>Product Report</h1>
-      <div>${dayjs().format('YYYY-MM-DD HH:mm')}</div>
-      <div class="chip">Sellable: ${insightsData.kpis.sellable}</div>
-      <div class="chip">Damaged: ${insightsData.kpis.damaged}</div>
-      <div class="chip">Dead: ${insightsData.kpis.dead}</div>
-      <div class="chip">Total: ${insightsData.kpis.totalCurrent}</div>
-      <div class="chip">Net Sold: ${insightsData.kpis.netSold}</div>
-      <div class="chip">Scrapped: ${insightsData.kpis.scrapped}</div>
-      <div class="card"><b>Status mix</b><pre>${JSON.stringify(insightsData.statusMix, null, 2)}</pre></div>
-      <div class="card"><b>By Location</b><pre>${JSON.stringify(insightsData.locations, null, 2)}</pre></div>
-      <div class="card"><b>Outflow</b><pre>${JSON.stringify(insightsData.outflow, null, 2)}</pre></div>
-      <div class="card"><b>Problem shelves</b><pre>${JSON.stringify(insightsData.problemShelves, null, 2)}</pre></div>
-      </body></html>
-    `;
+    // Build print URL: /insights/print?product_id=...&variant_id=...
+    const url = new URL('/insights/print', uiBase);
+    url.searchParams.set('product_id', String(value.product_id));
+    if (value.variant_id !== undefined) {
+      url.searchParams.set('variant_id', value.variant_id === null ? 'null' : String(value.variant_id));
+    }
 
-    const browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox','--disable-setuid-sandbox'] });
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-    const pdf = await page.pdf({ format: 'A4', printBackground: true });
-    await browser.close();
+    // Pick a Chromium binary
+    const candidates = [
+      process.env.CHROMIUM_PATH,
+      process.env.PUPPETEER_EXECUTABLE_PATH,
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser',
+      '/usr/bin/google-chrome',
+      '/usr/bin/google-chrome-stable',
+    ].filter(Boolean);
+
+    const execPath = candidates.find(p => {
+      try { return p && fs.existsSync(p); } catch { return false; }
+    });
+
+    console.log('[reportPdf] arch=%s platform=%s chosenExec=%s',
+      process.arch, process.platform, execPath || '(none)'
+    );
+
+    if (!execPath) {
+      return res.status(500).json({
+        error: 'Failed to render PDF',
+        detail: 'Chromium binary not found. Looked in: ' + candidates.join(', ')
+      });
+    }
+
+    browser = await puppeteer.launch({
+      headless: true,
+      executablePath: execPath,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+        '--no-zygote',
+        '--single-process',
+      ],
+    });
+
+    page = await browser.newPage();
+
+    // Pass through session cookies so the SPA/API can auth
+    if (req.headers.cookie) {
+      const target = new URL(uiBase);
+      const cookieList = req.headers.cookie
+        .split(';')
+        .map(c => c.trim())
+        .filter(Boolean)
+        .map(pair => {
+          const idx = pair.indexOf('=');
+          const name = idx === -1 ? pair : pair.slice(0, idx);
+          const value = idx === -1 ? '' : pair.slice(idx + 1);
+          return { name, value, domain: target.hostname, path: '/', secure: target.protocol === 'https:' };
+        });
+      try { await page.setCookie(...cookieList); } catch {}
+    }
+
+    // Load the print page and wait until it declares readiness
+    await page.goto(url.toString(), { waitUntil: 'networkidle0', timeout: 60000 });
+    await page.waitForSelector('#print-ready', { timeout: 30000 }); // <-- add this marker in your print page when data/charts are done
+
+    await page.emulateMediaType('screen');
+    const pdf = await page.pdf({
+      format: 'A4',
+      printBackground: true,
+      margin: { top: '16mm', right: '12mm', bottom: '16mm', left: '12mm' },
+    });
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'inline; filename="product-report.pdf"');
     res.send(pdf);
   } catch (err) {
-    console.error('reportPdf error', err);
-    res.status(500).json({ error: 'Failed to render PDF' });
+    console.error('reportPdf error', err?.stack || err);
+    res.status(500).json({ error: 'Failed to render PDF', detail: err?.message || String(err) });
+  } finally {
+    try { if (page) await page.close(); } catch {}
+    try { if (browser) await browser.close(); } catch {}
   }
 };
