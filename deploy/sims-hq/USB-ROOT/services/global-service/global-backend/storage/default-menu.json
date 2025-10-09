@@ -83,9 +83,21 @@
 },
 { "label": "Ledger",     "route": "/inventory/operations/ledger",   "permissions": ["inventory.ledger.view"] },
  { "label": "Product Insights", "route": "/inventory/operations/insights",
-      "permissions": ["inventory.product_insights.view"] }
-
-  ]
+      "permissions": ["inventory.product_insights.view"] 
 }
 
+  ]
+},
+{
+  "label": "Settings",
+  "icon": "settings",
+  "permissions": ["settings.company.view"],
+  "children": [
+    {
+      "label": "Company Profile",
+      "route": "/settings/company",
+      "permissions": ["settings.company.view"]
+    }
+  ]
+}
 ]

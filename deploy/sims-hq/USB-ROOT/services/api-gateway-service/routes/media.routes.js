@@ -9,6 +9,7 @@ import checkPermission from '../middleware/checkpermission.js';
 export const productMedia   = express.Router();
 export const purchaseMedia  = express.Router();
 export const inventoryMedia = express.Router();
+export const companyMedia   = express.Router();
 
 /* ---------- S3 / MinIO client ---------- */
 const s3 = new S3Client({
@@ -27,10 +28,11 @@ const ASSET_BUCKET      = process.env.MINIO_ASSET_BUCKET || BUCKET;        // pu
 const PO_BUCKET         = process.env.MINIO_PO_BUCKET || 'po-attachments'; // PO attachments
 const GRN_BUCKET        = process.env.MINIO_GRN_BUCKET || 'grn-uploads';   // GRN attachments
 const INVENTORY_BUCKET  = process.env.MINIO_INVENTORY_BUCKET || 'inventory-attachments';
+const COMPANY_BUCKET    = process.env.MINIO_COMPANY_BUCKET || 'company-logos';
 
 /* ---------- upload middleware ---------- */
 const ALLOWED = new Set([
-  'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif',
+  'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif','image/svg+xml',
   'application/pdf'
 ]);
 
@@ -83,6 +85,17 @@ function makeInventoryKey(scope, refId, originalname, buffer) {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `inventory/${safeScope}/${safeRef}/${y}/${m}/${day}/${hash}.${ext}`;
+}
+
+function makeCompanyLogoKey(companyId, originalname, buffer) {
+  const ext  = (originalname?.split('.').pop() || 'bin').toLowerCase();
+  const hash = crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 16);
+  const safeId = String(companyId || 'default').replace(/[^A-Za-z0-9_\-]/g, '');
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `companies/${safeId}/${y}/${m}/${day}/${hash}.${ext}`;
 }
 
 /* =========================
@@ -299,6 +312,56 @@ inventoryMedia.get(
       obj.Body.pipe(res);
     } catch (err) {
       console.error('inventory.media.get error:', err);
+      res.status(404).json({ ok: false, message: 'Not found' });
+    }
+  }
+);
+
+/* =========================
+   SETTINGS / COMPANY LOGO (/settings/…)
+   ========================= */
+// upload logo
+companyMedia.post(
+  '/media-logo/upload',
+  authenticate,
+  checkPermission('settings.company.update'),
+  parseUpload,
+  async (req, res) => {
+    try {
+      if (!req.file) return res.status(400).json({ ok: false, message: 'file is required' });
+      const companyId = (req.query.companyId || req.body?.companyId || 'default').trim();
+      const { buffer, mimetype, originalname } = req.file;
+      const Key = makeCompanyLogoKey(companyId, originalname, buffer);
+      await s3.send(new PutObjectCommand({
+        Bucket: COMPANY_BUCKET, Key, Body: buffer,
+        ContentType: mimetype || 'application/octet-stream',
+        CacheControl: 'public, max-age=31536000, immutable',
+      }));
+      res.status(201).json({ ok: true, key: Key, url: `/settings/media-logo/${encodeURIComponent(Key)}` });
+    } catch (err) {
+      console.error('company.logo.upload error:', err);
+      res.status(400).json({ ok: false, message: err?.message || 'Upload failed' });
+    }
+  }
+);
+
+// read logo
+companyMedia.get(
+  /^\/media-logo\/(.+)$/,
+  authenticate,
+  checkPermission('settings.company.view'),
+  async (req, res) => {
+    try {
+      const Key = decodeURIComponent(req.params[0] || '');
+      const obj = await s3.send(new GetObjectCommand({ Bucket: COMPANY_BUCKET, Key }));
+      if (obj.ContentType) res.setHeader('Content-Type', obj.ContentType);
+     res.setHeader('Cache-Control', obj.CacheControl || 'public, max-age=31536000, immutable');
+      if (obj.ContentLength) res.setHeader('Content-Length', String(obj.ContentLength));
+      if (obj.ETag) res.setHeader('ETag', obj.ETag.replace(/"/g, ''));
+      if (obj.LastModified) res.setHeader('Last-Modified', obj.LastModified.toUTCString());
+      obj.Body.pipe(res);
+    } catch (err) {
+      console.error('company.logo.get error:', err);
       res.status(404).json({ ok: false, message: 'Not found' });
     }
   }

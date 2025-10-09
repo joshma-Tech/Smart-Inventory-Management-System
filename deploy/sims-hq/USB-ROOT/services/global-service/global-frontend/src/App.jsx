@@ -15,7 +15,7 @@ import InventoryManagement from './pages/inventorymanagement.jsx';
 import InventoryRules from './pages/inventoryrules.jsx';
 import InventoryLedger from './pages/inventoryledger.jsx';
 import ProductInsights from './pages/productinsights.jsx';
-
+import Company from './pages/company.jsx';
 
 import './index.css';
 
@@ -118,7 +118,7 @@ export default function App() {
 <Route path="/inventory/operations/management" element={<InventoryManagement />} />
 <Route path="/inventory/operations/ledger" element={<InventoryLedger />} />
 <Route path="/inventory/operations/insights" element={<ProductInsights />} />
-
+<Route path="/settings/company" element={<Company />} />
 
 {/* Catch-all */}
 <Route path="*" element={<div className="p-4">Not found</div>} />

@@ -12,7 +12,8 @@ import logger from './middleware/logger.js';
 import supplierBackendRoutes from './routes/supplier.backend.routes.js';
 import productBackendRoutes from './routes/product.backend.routes.js';
 import inventoryBackendRoutes from './routes/inventory.backend.routes.js';
-import { productMedia, purchaseMedia, inventoryMedia } from './routes/media.routes.js';
+import settingsBackendRoutes from './routes/settings.backend.routes.js';
+import { productMedia, purchaseMedia, inventoryMedia, companyMedia } from './routes/media.routes.js';
 
 dotenv.config({ path: '/app/env/.env' });
 console.log(`🔐 JWT_SECRET: ${process.env.JWT_SECRET ? '✅' : '❌ Missing'}`);
@@ -31,6 +32,7 @@ const ORIGINS = new Set([
   'http://localhost:5178',
   'http://localhost:5179', 
   'http://localhost:5180',
+  'http://localhost:5181',
   `http://${LAN}:5173`,
   `http://${LAN}:5174`,
   `http://${LAN}:5175`,
@@ -39,6 +41,7 @@ const ORIGINS = new Set([
   `http://${LAN}:5178`,
   `http://${LAN}:5179`, 
   `http://${LAN}:5180`,
+  `http://${LAN}:5181`,
 ]);
 
 app.use(cors({
@@ -65,11 +68,12 @@ app.use('/supplier', supplierBackendRoutes);
 app.use('/product', productBackendRoutes);
 app.use('/purchase', purchaseRoutes);
 app.use('/inventory', inventoryBackendRoutes);
-
+app.use('/settings', settingsBackendRoutes);
 //media routes
 app.use('/product',  productMedia);
 app.use('/purchase', purchaseMedia);
 app.use('/inventory', inventoryMedia);
+app.use('/settings', companyMedia);
 // 404 + error handlers
 app.use((req, res) => res.status(404).json({ error: 'Route not found' }));
 app.use((err, req, res, next) => {

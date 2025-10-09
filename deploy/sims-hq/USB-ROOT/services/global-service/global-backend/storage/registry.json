@@ -83,4 +83,19 @@
 
   ]
 
+},
+{
+  "name": "settings",
+  "displayName": "Settings",
+  "description": "Organization configuration",
+  "icon": "settings",
+  "version": "1.0.0",
+  "remote": "settings",
+  "routes": [
+    {
+      "path": "/settings/company",
+      "component": "CompanyPage",
+      "permissions": ["settings.company.view"]
+    }
+  ]
 }]

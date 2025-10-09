@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* small component layer so we can reuse clean classes */
+@layer components {
+  .card { @apply bg-white shadow-sm ring-1 ring-gray-200 rounded-xl; }
+  .card-header { @apply text-2xl font-semibold mb-1; }
+  .card-sub { @apply text-sm text-gray-500; }
+  .label { @apply text-sm font-medium text-gray-700; }
+  .required::after { content: " *"; @apply text-red-500; }
+  .input { @apply mt-1 block w-full rounded-md border border-gray-300 bg-white p-2 focus:outline-none focus:ring-2 focus:ring-blue-500; }
+  .textarea { @apply mt-1 block w-full rounded-md border border-gray-300 bg-white p-2 min-h-[110px] focus:outline-none focus:ring-2 focus:ring-blue-500; }
+  .field { @apply grid grid-cols-1 md:grid-cols-3 gap-4 items-start; }
+  .field-body { @apply md:col-span-2; }
+  .btn { @apply inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium; }
+  .btn-primary { @apply btn text-white bg-blue-600 hover:bg-blue-700; }
+  .btn-secondary { @apply btn text-blue-700 bg-blue-50 hover:bg-blue-100; }
+  .btn-danger { @apply btn text-red-700 bg-red-50 hover:bg-red-100; }
+  .section { @apply border-b pb-6 mb-6; }
+  .dropzone { @apply flex flex-col items-center justify-center gap-2 border-2 border-dashed rounded-lg py-10 text-gray-500 hover:bg-gray-50 cursor-pointer; }
+  .pill { @apply inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700; }
+}
