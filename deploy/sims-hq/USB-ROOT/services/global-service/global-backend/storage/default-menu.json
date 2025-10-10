@@ -27,6 +27,15 @@
   },
 
   {
+    "label": "Customer Management",
+    "icon": "users",
+    "permissions": ["customer.list"],
+    "children": [
+      { "label": "Customers", "route": "/customers", "permissions": ["customer.list"] }
+    ]
+  },
+
+  {
   "label": "Product Management",
   "icon": "box",
   "permissions": ["product.list"],

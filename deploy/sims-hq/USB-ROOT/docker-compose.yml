@@ -69,6 +69,7 @@ services:
       - inventory-backend 
       - redis
       - settings-backend
+      - customer-backend
 
     environment:
       - NODE_ENV=development
@@ -78,6 +79,7 @@ services:
       - PRODUCT_URL=http://product-service:3001  
       - INVENTORY_URL=http://inventory-backend:3340
       - SETTINGS_URL=http://settings-backend:3221  
+      - CUSTOMER_URL=http://customer-backend:3222 
       - MINIO_ENDPOINT=http://minio:9000
       - MINIO_ACCESS_KEY=sims
       - MINIO_SECRET_KEY=simssecret
@@ -87,6 +89,7 @@ services:
       - MINIO_GRN_BUCKET=grn-uploads
       - MINIO_INVENTORY_BUCKET=inventory-attachments
       - MINIO_COMPANY_BUCKET=company-logos
+      - MINIO_CUSTOMER_BUCKET=customer-images
       - MINIO_USE_SSL=false
       - MINIO_REGION=us-east-1
       - REDIS_URL=redis://redis:6379
@@ -218,6 +221,7 @@ services:
       - supplier-frontend
       - product-frontend
       - purchase-frontend     
+      - customer-frontend
     networks:
       - sims-network
   
@@ -372,7 +376,48 @@ services:
       - api-gateway-service
     networks:
       - sims-network
-  
+
+  customer-mysql:
+    image: mysql:8.4
+    container_name: customer-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root9959853311
+      MYSQL_DATABASE: sims_customer_service
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: "customerservice^9959"
+    ports:
+      - "3319:3306"
+    volumes:
+      - customer-mysql-data:/var/lib/mysql
+    networks:
+      - sims-network
+
+  customer-backend:
+    container_name: customer-backend
+    build:
+      context: ./services/customer-services/customer-backend
+    ports:
+      - "3222:3222"
+    restart: unless-stopped
+    depends_on:
+      - customer-mysql
+    volumes:
+      - customer_env:/app/env
+    networks:
+      - sims-network
+
+  # --- CUSTOMER FRONTEND (microfrontend) ---
+  customer-frontend:
+    build: ./services/customer-services/customer-frontend
+    container_name: customer-frontend
+    ports:
+      - "5182:80"
+    depends_on:
+      - api-gateway-service
+    networks:
+      - sims-network
+
 
   # --- REDIS (cache) ---
   redis:
@@ -437,6 +482,7 @@ services:
       BUCKET4: "grn-uploads"  
       BUCKET5: "inventory-attachments"
       BUCKET6: "company-logos"  
+      BUCKET7: "customer-images"
     entrypoint:
       - /bin/sh
       - -c
@@ -462,7 +508,7 @@ services:
         mc mb --ignore-existing local/"$$BUCKET4" || true 
         mc mb --ignore-existing local/"$$BUCKET5" || true
         mc mb --ignore-existing local/"$$BUCKET6" || true
-
+        mc mb --ignore-existing local/"$$BUCKET7" || true
 
         echo "🧩 enabling versioning…"
         mc version enable local/"$$BUCKET" || true
@@ -471,6 +517,7 @@ services:
         mc version enable local/"$$BUCKET4" || true 
         mc version enable local/"$$BUCKET5" || true
         mc version enable local/"$$BUCKET6" || true
+        mc version enable local/"$$BUCKET7" || true
         echo "✅ init done."
     networks:
       - sims-network
@@ -495,6 +542,8 @@ volumes:
     external: true
   inventory_env:
     external: true
+  customer_env:
+    external: true
 
   redis-data:
   redisinsight-data: {}   
@@ -509,6 +558,7 @@ volumes:
   supplier-mysql-data:
   inventory-mysql-data:
   settings-mysql-data:
+  customer-mysql-data:
 
 
 networks:

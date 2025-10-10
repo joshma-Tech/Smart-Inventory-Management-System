@@ -98,4 +98,18 @@
       "permissions": ["settings.company.view"]
     }
   ]
-}]
+},
+
+
+  {
+    "name": "customer",
+    "displayName": "Customer Management",
+    "description": "Customers directory & tools",
+    "icon": "users",
+    "version": "1.0.0",
+    "remote": "customer",
+    "routes": [
+      { "path": "/customers", "component": "CustomerPage", "permissions": ["customer.list"] }
+    ]
+  }
+]

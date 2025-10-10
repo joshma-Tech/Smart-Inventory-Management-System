@@ -14,6 +14,7 @@ export default defineConfig({
   purchase: 'http://localhost:5179/assets/remoteEntry.js',
   inventory: 'http://localhost:5180/assets/remoteEntry.js',
   settings: 'http://localhost:5181/assets/remoteEntry.js',  
+  customer: 'http://localhost:5182/assets/remoteEntry.js',
 },
       shared: {
               // 👇 Pin versions so subpath sharing doesn't try to resolve a package.json

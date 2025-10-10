@@ -10,6 +10,7 @@ export const productMedia   = express.Router();
 export const purchaseMedia  = express.Router();
 export const inventoryMedia = express.Router();
 export const companyMedia   = express.Router();
+export const customerMedia  = express.Router();
 
 /* ---------- S3 / MinIO client ---------- */
 const s3 = new S3Client({
@@ -29,6 +30,7 @@ const PO_BUCKET         = process.env.MINIO_PO_BUCKET || 'po-attachments'; // PO
 const GRN_BUCKET        = process.env.MINIO_GRN_BUCKET || 'grn-uploads';   // GRN attachments
 const INVENTORY_BUCKET  = process.env.MINIO_INVENTORY_BUCKET || 'inventory-attachments';
 const COMPANY_BUCKET    = process.env.MINIO_COMPANY_BUCKET || 'company-logos';
+const CUSTOMER_BUCKET   = process.env.MINIO_CUSTOMER_BUCKET || 'customer-images';
 
 /* ---------- upload middleware ---------- */
 const ALLOWED = new Set([
@@ -96,6 +98,16 @@ function makeCompanyLogoKey(companyId, originalname, buffer) {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `companies/${safeId}/${y}/${m}/${day}/${hash}.${ext}`;
+}
+function makeCustomerImageKey(customerId, originalname, buffer) {
+  const ext  = (originalname?.split('.').pop() || 'bin').toLowerCase();
+  const hash = crypto.createHash('sha1').update(buffer).digest('hex').slice(0, 16);
+  const safeId = String(customerId || 'default').replace(/[^A-Za-z0-9_\-]/g, '');
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `customers/${safeId}/${y}/${m}/${day}/${hash}.${ext}`;
 }
 
 /* =========================
@@ -362,6 +374,56 @@ companyMedia.get(
       obj.Body.pipe(res);
     } catch (err) {
       console.error('company.logo.get error:', err);
+      res.status(404).json({ ok: false, message: 'Not found' });
+    }
+  }
+);
+
+/* =========================
+   CUSTOMER IMAGES (/customer/…)
+   ========================= */
+// upload customer image (logo/photo)
+customerMedia.post(
+  '/media/upload',
+  authenticate,
+  checkPermission('customer.edit'),
+  parseUpload,
+  async (req, res) => {
+    try {
+      if (!req.file) return res.status(400).json({ ok: false, message: 'file is required' });
+      const customerId = (req.query.customerId || req.body?.customerId || 'default').trim();
+      const { buffer, mimetype, originalname } = req.file;
+      const Key = makeCustomerImageKey(customerId, originalname, buffer);
+      await s3.send(new PutObjectCommand({
+        Bucket: CUSTOMER_BUCKET, Key, Body: buffer,
+        ContentType: mimetype || 'application/octet-stream',
+        CacheControl: 'public, max-age=31536000, immutable',
+      }));
+     res.status(201).json({ ok: true, key: Key, url: `/customer/media/${encodeURIComponent(Key)}` });
+    } catch (err) {
+      console.error('customer.media.upload error:', err);
+      res.status(400).json({ ok: false, message: err?.message || 'Upload failed' });
+    }
+ }
+);
+
+// read customer image
+customerMedia.get(
+  /^\/media\/(.+)$/,
+  authenticate,
+  checkPermission('customer.view'),
+  async (req, res) => {
+    try {
+      const Key = decodeURIComponent(req.params[0] || '');
+      const obj = await s3.send(new GetObjectCommand({ Bucket: CUSTOMER_BUCKET, Key }));
+      if (obj.ContentType) res.setHeader('Content-Type', obj.ContentType);
+      res.setHeader('Cache-Control', obj.CacheControl || 'public, max-age=31536000, immutable');
+      if (obj.ContentLength) res.setHeader('Content-Length', String(obj.ContentLength));
+      if (obj.ETag) res.setHeader('ETag', obj.ETag.replace(/"/g, ''));
+      if (obj.LastModified) res.setHeader('Last-Modified', obj.LastModified.toUTCString());
+      obj.Body.pipe(res);
+    } catch (err) {
+      console.error('customer.media.get error:', err);
       res.status(404).json({ ok: false, message: 'Not found' });
     }
   }
