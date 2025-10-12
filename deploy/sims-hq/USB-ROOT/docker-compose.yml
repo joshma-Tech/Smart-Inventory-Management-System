@@ -70,6 +70,7 @@ services:
       - redis
       - settings-backend
       - customer-backend
+      - sales-backend
 
     environment:
       - NODE_ENV=development
@@ -80,6 +81,7 @@ services:
       - INVENTORY_URL=http://inventory-backend:3340
       - SETTINGS_URL=http://settings-backend:3221  
       - CUSTOMER_URL=http://customer-backend:3222 
+      - SALES_URL=http://sales-backend:3223
       - MINIO_ENDPOINT=http://minio:9000
       - MINIO_ACCESS_KEY=sims
       - MINIO_SECRET_KEY=simssecret
@@ -417,8 +419,51 @@ services:
       - api-gateway-service
     networks:
       - sims-network
+  sales-mysql:
+    image: mysql:8.4
+    container_name: sales-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root9959853311
+      MYSQL_DATABASE: sims_sales_service
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: "salesservice^9959"
+    ports:
+      - "3320:3306"
+    volumes:
+      - sales-mysql-data:/var/lib/mysql
+    networks:
+      - sims-network
 
-
+  sales-backend:
+    build:
+      context: ./services/sales-services/sales-backend
+    container_name: sales-backend
+    ports:
+      - "3223:3223"
+    restart: unless-stopped
+    depends_on:
+      - sales-mysql
+      - redis
+    volumes:
+      - sales_env:/app/env
+    environment:
+      REDIS_URL: redis://redis:6379
+    networks:
+      - sims-network
+  
+    # --- SALES FRONTEND (microfrontend) ---
+  sales-frontend:
+    build:
+      context: ./services/sales-services/sales-frontend
+    container_name: sales-frontend
+    ports:
+      - "5183:80"                 # unique host port for Sales UI
+    depends_on:
+      - api-gateway-service
+    networks:
+      - sims-network
+  
   # --- REDIS (cache) ---
   redis:
     image: redis:7-alpine
@@ -544,7 +589,8 @@ volumes:
     external: true
   customer_env:
     external: true
-
+  sales_env:
+    external: true
   redis-data:
   redisinsight-data: {}   
 
@@ -559,6 +605,7 @@ volumes:
   inventory-mysql-data:
   settings-mysql-data:
   customer-mysql-data:
+  sales-mysql-data:
 
 
 networks:

@@ -14,6 +14,7 @@ import productBackendRoutes from './routes/product.backend.routes.js';
 import inventoryBackendRoutes from './routes/inventory.backend.routes.js';
 import settingsBackendRoutes from './routes/settings.backend.routes.js';
 import customerBackendRoutes from './routes/customer.backend.routes.js';
+import salesBackendRoutes from './routes/sales.backend.routes.js';
 
 import { productMedia, purchaseMedia, inventoryMedia, companyMedia, customerMedia } from './routes/media.routes.js';
 
@@ -36,6 +37,8 @@ const ORIGINS = new Set([
   'http://localhost:5180',
   'http://localhost:5181',
   'http://localhost:5182',
+  'http://localhost:5183',            
+
   `http://${LAN}:5173`,
   `http://${LAN}:5174`,
   `http://${LAN}:5175`,
@@ -46,6 +49,7 @@ const ORIGINS = new Set([
   `http://${LAN}:5180`,
   `http://${LAN}:5181`,
   `http://${LAN}:5182`,
+  `http://${LAN}:5183`, 
 ]);
 
 app.use(cors({
@@ -74,6 +78,8 @@ app.use('/purchase', purchaseRoutes);
 app.use('/inventory', inventoryBackendRoutes);
 app.use('/settings', settingsBackendRoutes);
 app.use('/customer', customerBackendRoutes);
+app.use('/sales', salesBackendRoutes); 
+
 //media routes
 app.use('/product',  productMedia);
 app.use('/purchase', purchaseMedia);

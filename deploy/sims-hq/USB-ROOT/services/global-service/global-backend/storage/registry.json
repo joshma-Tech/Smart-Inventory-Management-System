@@ -111,5 +111,15 @@
     "routes": [
       { "path": "/customers", "component": "CustomerPage", "permissions": ["customer.list"] }
     ]
+  },
+    {
+    "name": "sales",
+    "displayName": "Sales",
+    "icon": "receipt",
+    "version": "1.0.0",
+    "remote": "sales",
+    "routes": [
+      { "path": "/sales", "component": "SalesPage", "permissions": ["sales_bills.view"] }
+    ]
   }
 ]

@@ -97,6 +97,14 @@
 
   ]
 },
+  {
+    "label": "Sales",
+    "icon": "receipt",
+    "permissions": ["sales_bills.view"],
+    "children": [
+      { "label": "Sales", "route": "/sales", "permissions": ["sales_bills.view"] }
+    ]
+  },
 {
   "label": "Settings",
   "icon": "settings",
