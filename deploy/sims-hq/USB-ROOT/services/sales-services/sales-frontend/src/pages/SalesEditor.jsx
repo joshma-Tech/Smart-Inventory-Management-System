@@ -12,7 +12,7 @@ import {
   addSalesLine, updateSalesLine, deleteSalesLine,
   addSalesCharge, updateSalesCharge, deleteSalesCharge,
   addSalesReceipt, deleteSalesReceipt, exportSalesBill,
-  listSalesLines, listSalesCharges, listSalesReceipts, 
+  listSalesLines, listSalesCharges, listSalesReceipts,  getSellable,
 
   // Catalog
  listProducts, getProduct, listVariants, listUoms, getPricebook, PRODUCT_BASE,
@@ -122,7 +122,7 @@ const useLineAgg = (lines, isGST) => useMemo(() => {
 }, [lines, isGST]);
 
 /* ---------------- component ---------------- */
-export default function SalesEditor({ mode = 'create' }) {
+export default function SalesEditor({ mode = 'create', company = null }) {
   const navigate = useNavigate();
   const params = useParams();
   const isEditingExisting = mode === 'edit' && params?.id;
@@ -160,6 +160,15 @@ export default function SalesEditor({ mode = 'create' }) {
 const [priceOpen, setPriceOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
 
+
+  // ── live sellable cache (key = `${product_id}:${variant_id ?? 'null'}`)
+  const [sellableMap, setSellableMap] = useState({});
+  const sellTimerRef = useRef(null);
+  const sellKey = (pId, vId) => `${Number(pId) || 0}:${vId == null ? 'null' : Number(vId)}`;
+  const lineKey = (L) => sellKey(L.product_id, L.variant_id ?? L.product_variant_id ?? null);
+
+
+
   // --- UOM picker state (fix Hooks-in-JSX issue) ---
 const [uomChoices, setUomChoices] = useState([]);
 const [uomLoading, setUomLoading] = useState(false);
@@ -196,18 +205,36 @@ const [selContactId, setSelContactId] = useState(null);
 const [selShipId, setSelShipId]       = useState(null);
 
 
-  // cache UOM names to render qty chips
-  const uomCacheRef = useRef(new Map());
-  const uomLabel = (id) => uomCacheRef.current.get(Number(id)) || '';
-  const rememberUoms = (rows = []) => {
-    rows.filter(Boolean).forEach(u => {
-      const id = u?.id ?? u?.uom_id ?? u?.sell_uom_id ?? u?.unit_id;
-      if (id != null) {
-        const label = u.sell_uom || u.name || u.code || u.label || String(id);
-        uomCacheRef.current.set(Number(id), String(label));
-      }
-    });
-  };
+ // cache UOM names to render qty chips
+const uomCacheRef = useRef(new Map());
+// eslint-friendly: only setter is used to force a repaint
+const [, setUomVersion] = useState(0);
+const uomLabel = (id) => uomCacheRef.current.get(Number(id)) || '';
+
+const rememberUoms = (rows = []) => {
+  let touched = false;
+  rows.filter(Boolean).forEach(u => {
+    const mapId =
+      u?.id ?? u?.product_uom_id ?? u?.uom_map_id ?? u?.sell_uom_map_id ??
+      u?.sell_uom_id ?? u?.uom_id ?? u?.unit_id ?? null;
+
+    const masterId =
+      u?.sell_uom_master_id ?? u?.sell_uom_id ?? u?.uom_id ??
+      u?.unit_id ?? u?.master_uom_id ?? null;
+
+    const label = u.sell_uom || u.name || u.code || u.label || String(masterId ?? mapId ?? '');
+
+    if (mapId != null && !uomCacheRef.current.has(Number(mapId))) {
+      uomCacheRef.current.set(Number(mapId), String(label));
+      touched = true;
+    }
+    if (masterId != null && !uomCacheRef.current.has(Number(masterId))) {
+      uomCacheRef.current.set(Number(masterId), String(label));
+      touched = true;
+    }
+  });
+  if (touched) setUomVersion(v => v + 1); // force repaint so UOM labels appear after refresh
+};
 
   // UI toggles
 // UI toggles
@@ -228,7 +255,7 @@ const [payCard, setPayCard] = useState('');
 
   // meta inputs
 // meta inputs
-const [invoiceNumber, setInvoiceNumber] = useState('');
+//const [invoiceNumber, setInvoiceNumber] = useState('');
 
   const isGST = (bill?.tax_regime || 'GST') === 'GST';
  // Allow editing unless the bill is finalized
@@ -243,6 +270,9 @@ const canEdit = ['quotation', 'unpaid'].includes(s);
 // step-by-step customer detail wizard
 const [custStep, setCustStep] = useState(null); // 'branch' | 'ship' | 'contact' | null
 // reuse your showCustDetailPicker as the “wizard open” flag
+
+
+
 
 // lookup helpers
 const findBranch = (id) => branchList.find(x => Number(objId(x)) === Number(id)) || null;
@@ -457,9 +487,8 @@ function normalizeLines(arr = []) {
 }
   /* ------------- styles ------------- */
  //            No   Item                     HSN   QTY    UOM   MRP   DISC   TAX   AMT
- const GRID_GST   = '40px minmax(160px,1fr) 160px 120px 120px 140px 160px 120px 150px';
- //            No   Item                     QTY   UOM   MRP    AMT
- const GRID_LOCAL = '40px minmax(160px,1fr) 120px 120px 150px 150px';
+const GRID_GST   = '40px minmax(160px,1fr) 160px 120px 120px 140px 160px 120px 150px 110px'; // + Live Qty
+const GRID_LOCAL = '40px minmax(160px,1fr) 120px 120px 150px 150px 110px';                   // + Live Qty
 
   const S = {
     page: { padding: 16, fontFamily: `Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial`, color: '#111827' },
@@ -481,10 +510,20 @@ function normalizeLines(arr = []) {
     smallInput: { width: 140, padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff', textAlign: 'left' },
     select: { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' },
 
-    grid: { display: 'grid', gridTemplateColumns: '1fr', gap: 12 },
-
-    tableCard: { border: '1px solid #E6E9EE', borderRadius: 8, overflow: 'hidden', background: '#fff' },
-    headCell: { padding: '10px 12px', background: '#F3F4F6', borderBottom: '1px solid #E6E9EE', borderRight: '1px solid #E6E9EE', fontWeight: 700, textAlign: 'left' },
+ grid: {
+   display: 'grid',
+   gridTemplateColumns: 'minmax(0,1fr)',  // stack: table first, totals below
+   gap: 12,
+ },
+  
+ tableCard: {
+   border: '1px solid #E6E9EE',
+   borderRadius: 8,
+   background: '#fff',
+   overflowX: 'auto',   // allow horizontal scroll if needed
+   overflowY: 'hidden',
+ },
+ headCell: { padding: '10px 12px', background: '#F3F4F6', borderBottom: '1px solid #E6E9EE', borderRight: '1px solid #E6E9EE', fontWeight: 700, textAlign: 'left' },
     headCellLast: { padding: '10px 12px', background: '#F3F4F6', borderBottom: '1px solid #E6E9EE', fontWeight: 700, textAlign: 'left' },
     rowGrid: (gst) => ({ display: 'grid', gridTemplateColumns: gst ? GRID_GST : GRID_LOCAL, alignItems: 'center' }),
     bodyCell: { padding: '8px 12px', borderRight: '1px solid #E6E9EE' },
@@ -500,12 +539,153 @@ function normalizeLines(arr = []) {
     modal: { width: 780, maxWidth: '95vw', maxHeight: '80vh', overflow: 'auto', background: '#fff', borderRadius: 10, border: '1px solid #E6E9EE', boxShadow: '0 10px 30px rgba(2,6,23,0.15)' },
 
     colorPill: { padding: '2px 8px', borderRadius: 6, border: '1px solid #E6E9EE', background: '#F9FAFB', fontSize: 12, fontWeight: 600, color: '#374151' },
-  };
+
+    railCard: { border:'1px solid #E6E9EE', borderRadius:8, background:'#fff', overflow:'hidden', position:'sticky', top:12, alignSelf:'start' },
+    railHead: { padding:'10px 12px', background:'#F3F4F6', fontWeight:700, borderBottom:'1px solid #E6E9EE', textAlign:'center' },
+    railRow:  { display:'grid', gridTemplateColumns:'1fr auto', gap:6, padding:'8px 10px', borderBottom:'1px solid #F3F4F6' },
+
+        // --- Live Qty styling additions ---
+    liveQtyCell: {
+      padding: '8px 12px',
+      borderLeft: '1px solid #E6E9EE', // vertical separator before Live Qty col
+      fontWeight: 800,
+      color: '#B91C1C',                // bold red numbers
+      textAlign: 'left',
+    },
+    liveQtyMuted: { color: '#6B7280', fontWeight: 600 }, // for the em-dash
+    zeroRowBg: { background: '#FEF2F2' },               // highlight whole row when live qty is 0
+  
+ compactCols: '1fr 80px 84px 30px',        // label | amount | GST | X
+  inputXS: {
+    width: '100%',
+    padding: '6px 8px',
+    borderRadius: 6,
+    border: '1px solid #E6E9EE',
+    background: '#fff',
+    textAlign: 'right',
+  },
+  selectXS: {
+    width: '100%',
+    padding: '6px 8px',
+    borderRadius: 6,
+    border: '1px solid #E6E9EE',
+    background: '#fff',
+  },
+  rightJustify: { justifySelf: 'end' },
+
+};
 
   /* ------------- data loaders ------------- */
+
+// stop re-trying if the backend rejects total queries
+const sellableErrorRef = useRef(false);
+
+// Normalize whatever the server returns into { [key]: { sellable: number } }
+function coerceMapFromRows(rows) {
+  // Object keyed by line key
+  if (rows && !Array.isArray(rows) && typeof rows === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(rows)) {
+      if (v == null) { out[k] = { sellable: 0 }; continue; }
+      if (typeof v === 'number') { out[k] = { sellable: Number(v) }; continue; }
+      if (Array.isArray(v?.locations)) {
+        const sum = v.locations
+          .map(x => Number(x?.sellable ?? x?.available ?? 0))
+          .reduce((a, b) => a + b, 0);
+        out[k] = { sellable: sum };
+        continue;
+      }
+      out[k] = { sellable: Number(v.sellable ?? v.total_sellable ?? v.available ?? 0) };
+    }
+    return out;
+  }
+
+  // Array of rows
+  if (Array.isArray(rows)) {
+    const out = {};
+    for (const r of rows) {
+      const k = r?.key ?? sellKey(r?.product_id, r?.variant_id ?? r?.product_variant_id ?? null);
+      if (!k) continue;
+      const sum = Array.isArray(r?.locations)
+        ? r.locations.map(x => Number(x?.sellable ?? x?.available ?? 0)).reduce((a, b) => a + b, 0)
+        : Number(r?.sellable ?? r?.total_sellable ?? r?.available ?? 0);
+      out[k] = { sellable: sum };
+    }
+    return out;
+  }
+  return {};
+}
+
+// Ask backend for TOTALS using several common conventions; bail if all fail.
+async function getTotalsForKeys(keysCsv) {
+  const tries = [
+    { keys: keysCsv, aggregate: 'total' },
+    { keys: keysCsv, totals: 1 },
+    { keys: keysCsv, scope: 'total' },
+    { keys: keysCsv, location_id: 'all' },
+    { keys: keysCsv, location_id: 'total' },
+    { keys: keysCsv, location_id: 0 },
+    { keys: keysCsv, location_id: -1 },
+  ];
+
+  for (const params of tries) {
+    try {
+      const res = await getSellable(params);
+      const rows = res?.data?.rows ?? res?.rows ?? res?.data ?? res;
+      const map = coerceMapFromRows(rows);
+      if (Object.keys(map).length) return map;
+    } catch (e) {
+      const status = e?.response?.status ?? e?.status ?? 0;
+      // keep trying other shapes, but don't crash the UI
+      if (status === 400) continue;
+    }
+  }
+
+  // Backend truly requires a location; remember and stop polling.
+  sellableErrorRef.current = true;
+  return {};
+}
+
+// 🔎 put this near your other tiny utils
+const invoiceNo = (b) => {
+  if (!b) return '';
+  const candidates = [
+    b.invoice_number, b.bill_number, b.invoice_no, b.invoiceNo,
+    b.number, b.doc_no, b.doc_number, b.ref_no, b.reference_number,
+    b.sequence, b.serial, b.display_number, b.display_no,
+  ];
+  const first = candidates.find(v => v != null && String(v).trim() !== '');
+  return first ? String(first) : '';
+};
+
+ const refreshSellable = useCallback(async () => {
+   if (sellableErrorRef.current) return; // don't hammer after hard failure
+   const keys = Array.from(new Set((lines || [])
+     .filter(l => l?.product_id != null)
+     .map(lineKey)));
+   if (!keys.length) { setSellableMap({}); return; }
+   const map = await getTotalsForKeys(keys.join(','));
+   setSellableMap(map); }, [lines]);
+
+  // Poll every 5s (and on mount/line changes)
+  useEffect(() => {
+    if (!bill?.id) return;
+    refreshSellable();
+    if (sellTimerRef.current) clearInterval(sellTimerRef.current);
+    sellTimerRef.current = setInterval(refreshSellable, 5000);
+    return () => { if (sellTimerRef.current) clearInterval(sellTimerRef.current); };
+  }, [
+    bill?.id,
+    // re-wire when the set of sellable keys changes
+    lines.map(l => `${l.product_id}:${l.variant_id ?? l.product_variant_id ?? 'null'}`).join('|'),
+    refreshSellable
+  ]);
+
+
   const refetchAll = useCallback(async (idOverride) => {
   const id = idOverride ?? bill?.id ?? params?.id;
   if (!id) return;
+
 
   const { bill: B, lines: L, charges: C, receipts: R } = await fetchAllParts(id);
 
@@ -526,7 +706,7 @@ useEffect(() => {
       setLines(L || []);
       setCharges(C || []);
       setReceipts(R || []);
-      setInvoiceNumber(B?.invoice_number || B?.bill_number || '');
+    //  setInvoiceNumber(B?.invoice_number || B?.bill_number || '');
     } catch (e) {
       if (!alive) return;
       alert(e?.message || 'Failed to load sale.');
@@ -655,6 +835,13 @@ async function startWithCustomer(cust) {
       customer_phone: (selContact?.phone || selContact?.mobile || full.phone || full.mobile) || null,
       customer_email: (selContact?.email || full.email) || null,
       bill_date: todayISO(),
+    // --- company snapshot (for per-company invoice numbers & GST) ---
+    company_id: company?.id ?? null,
+    company_name: company?.name ?? company?.legal_name ?? null,
+    company_gstin: company?.gstin ?? null,
+    company_state: company?.state ?? company?.state_name ?? null,
+    company_state_code: company?.state_code ?? null,
+    company_address: company?.address_line1 ?? company?.address ?? null,
 
       // Bill-to (branch)
       bill_to_street: billAddr.street,
@@ -935,6 +1122,23 @@ async function onAddItemWithOptions(productFull, variantId = null, sellUomId = n
   };
 
   try {
+        // UI guard: block add if not in inventory / zero sellable
+    const location_id = bill?.location_id;
+    if (location_id) {
+      const k = sellKey(productFull.id, variantId ?? null);
+      try {
+        const r = await getSellable({ location_id, keys: k });
+        const rows = r?.data?.rows || r?.rows || {};
+        const avail = Number(rows?.[k]?.sellable || 0);
+        if (avail <= 0) {
+          alert('No stock in inventory (or product not added).');
+          return;
+        }
+      } catch (_) {
+        // ignore; backend will still block
+      }
+    }
+
     await addSalesLine(bill.id, body);
   } catch (e) {
     const msg =
@@ -964,16 +1168,34 @@ async function onAddItemWithOptions(productFull, variantId = null, sellUomId = n
   await refetchAll();
 }
 
-  /* after lines load, fetch UOMs so the qty chip shows labels 
-  useEffect(() => {
-    (async () => {
-      const productIds = Array.from(new Set((lines || []).map(l => Number(l.product_id)).filter(Boolean)));
-      for (const pid of productIds) {
-        try { const res = await listUoms(pid); rememberUoms(pickArr(res) || []); } catch {}
-      }
-    })();
-  }, [lines.map(l => `${l.product_id}:${l.sell_uom_id}`).join('|')]);
-*/
+
+
+
+ // after lines load, fetch UOMs for each product to repopulate the cache
+useEffect(() => {
+  if (!lines || !lines.length) return;
+  (async () => {
+    const productIds = [...new Set(lines.map(l => Number(l.product_id)).filter(Boolean))];
+    for (const pid of productIds) {
+      try {
+        const res = await listUoms(pid);
+        const rows = (pickArr(res) || []).map(u => ({
+          ...u,
+          // map id (table row id used on lines)
+          id: u.id ?? u.product_uom_id ?? u.uom_map_id ?? u.sell_uom_map_id,
+          // master id (used by pricebooks/etc.)
+          sell_uom_master_id:
+            u.sell_uom_master_id ?? u.sell_uom_id ?? u.uom_id ?? u.unit_id ?? u.master_uom_id ?? null,
+          sell_uom: u.sell_uom || u.name || u.code || u.label || '',
+        }));
+        rememberUoms(rows);
+      } catch {}
+    }
+  })();
+  // re-run when the set of product ids changes
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [lines.map(l => `${l.product_id}`).join('|')]);
+
   /* ------------- lines/charges/receipts mutations ------------- */
 async function onUpdateLine(lineIdOrObj, patch) {
   const lid = typeof lineIdOrObj === 'object' ? (lineIdOrObj.id ?? lineIdOrObj.line_id) : lineIdOrObj;
@@ -1150,8 +1372,8 @@ async function onDeleteLine(lineIdOrObj) {
 
   // tax helpers for right card
   const sameStr = (a,b) => String(a||'').trim().toLowerCase() === String(b||'').trim().toLowerCase();
-  const isIntraState = () =>
-    isGST && bill?.ship_to_state && bill?.ship_from_state && sameStr(bill.ship_from_state, bill.ship_to_state);
+   const isIntraState = () =>
+   isGST && bill?.ship_to_state && bill?.company_state && sameStr(bill.company_state, bill.ship_to_state);
   const overallRate = () => {
     const txbl = Number(bill?.taxable_total || 0);
     const tax  = Number(bill?.tax_total || 0);
@@ -1265,14 +1487,13 @@ async function onDeleteLine(lineIdOrObj) {
    <div style={{ ...S.cardBody, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, alignItems: 'end' }}>
   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
     <label style={S.small}>Invoice No.</label>
-    <input
-      disabled={!canEdit}
-      value={invoiceNumber}
-      onChange={(e) => setInvoiceNumber(e.target.value)}
-      onBlur={() => { if (bill?.id) onHeaderChange({ invoice_number: (invoiceNumber || '').trim() || null }); }}
-      placeholder="Auto or enter manually"
-      style={S.smallInput}
-    />
+  <input
+  disabled
+  readOnly
+  value={invoiceNo(bill)}
+  placeholder={bill?.id ? `#${bill.id}` : 'Auto-generated'}
+  style={S.smallInput}
+/>
   </div>
   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
     <label style={S.small}>Invoice Date</label>
@@ -1301,14 +1522,28 @@ async function onDeleteLine(lineIdOrObj) {
          <div style={S.headCell}>UOM</div>
         <div style={S.headCell}>MRP (₹)</div>
         {isGST && <div style={S.headCell}>DISCOUNT</div>}
-        {isGST && <div style={S.headCell}>TAX</div>}
-        <div style={{ ...S.headCellLast, textAlign: 'right' }}>AMOUNT (₹)</div>
+ {isGST && <div style={S.headCell}>TAX</div>}
+ <div style={{ ...S.headCell, textAlign: 'right' }}>AMOUNT (₹)</div>
+<div style={S.headCellLast}>Live Qty (Total)</div>
       </div>
 
       {/* rows */}
-      {lines.map((L, idx) => {
-        return (
-          <div key={L.id} style={{ ...S.rowGrid(isGST), borderBottom: '1px solid #E6E9EE' }}>
+{lines.map((L, idx) => {
+  // compute live qty for this line
+  const k = lineKey(L);
+  const row = sellableMap?.[k];
+  const q = row ? Number(row.sellable ?? row.total_sellable ?? row.available ?? 0) : null;
+  const zeroLive = q === 0;
+
+  return (
+    <div
+      key={L.id}
+      style={{
+        ...S.rowGrid(isGST),
+        borderBottom: '1px solid #E6E9EE',
+        ...(zeroLive ? S.zeroRowBg : null), // <— light red if zero live qty
+      }}
+    >
             {/* No */}
             <div style={S.bodyCell}>{idx + 1}</div>
 
@@ -1339,20 +1574,45 @@ async function onDeleteLine(lineIdOrObj) {
             {/* QTY */}
             <div style={S.bodyCell}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, alignItems: 'center' }}>
-                <input
+             <input
                   type="number" min="0" step="1"
                   disabled={!canEdit}
                   style={{ ...S.input }}
                   value={Number(L.qty ?? 0)}
-                  onChange={(e) => onUpdateLine(L.id, { qty: Number(e.target.value || 0) })}
+                  onChange={(e) => {
+                    const nextQty = Number(e.target.value || 0);
+                   const k = lineKey(L);
+                   const avail = Number(sellableMap?.[k]?.sellable ?? Infinity);
+                   if (Number.isFinite(avail)) {
+                      if (avail <= 0) { alert('No stock in inventory.'); return; }
+                      if (nextQty > avail) { alert(`Only ${avail} available in inventory.`); return; }
+                    }
+                    onUpdateLine(L.id, { qty: nextQty });
+                  }}
                 />
 
               </div>
             </div>
 
-            {/* UOM */}
+        {/* UOM */}
 <div style={S.bodyCell}>
-  {uomLabel(L.sell_uom_id) || '—'}
+  {(() => {
+    const id =
+      L.sell_uom_id ??
+      L.uom_id ??
+      L.unit_id ??
+      L.sell_uom_master_id ??
+      null;
+
+    const fromCache = id != null ? uomLabel(id) : '';
+    const fromLine  = L.sell_uom || L.uom_name || L.uom || L.unit_name || '';
+    const fromExtra =
+      typeof L.extra_description === 'string'
+        ? (L.extra_description.match(/UOM:\s*([A-Za-z0-9 ._-]+)/i)?.[1] || '')
+        : '';
+
+    return fromCache || fromLine || fromExtra || '—';
+  })()}
 </div>
 
             {/* PRICE/ITEM */}
@@ -1441,6 +1701,11 @@ async function onDeleteLine(lineIdOrObj) {
               {INR(round2(Number(L.line_total ?? L.qty * L.unit_price)))}
             </div>
 
+{/* LIVE QTY (Total) */}
+<div style={S.liveQtyCell}>
+  {q == null ? <span style={S.liveQtyMuted}>—</span> : q}
+</div>
+
             {/* remove row */}
             {canEdit && (
               <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', paddingTop: 6 }}>
@@ -1507,6 +1772,9 @@ async function onDeleteLine(lineIdOrObj) {
           <div style={{ textAlign: 'right', fontWeight: 800, paddingLeft: 12 }}>
             {INR(agg.lineTotal)}
           </div>
+                  {/* empty cell for Live Qty column */}
+                  <div style={{ borderLeft: '1px solid #E6E9EE' }} />
+         <div />
         </div>
       )}
 
@@ -1518,6 +1786,34 @@ async function onDeleteLine(lineIdOrObj) {
     </div>
   );
 
+
+  // small live-qty rail that sits OUTSIDE the table (right side of lines)
+const LiveQtyRail = (
+  <div style={S.railCard}>
+    <div style={S.railHead}>Live Qty</div>
+    {lines.length ? (
+      lines.map((L, idx) => {
+        const k = lineKey(L);
+        const row = sellableMap?.[k];
+        const q = row ? Number(row.sellable || 0) : null;
+        return (
+          <div key={L.id ?? idx} style={S.railRow}>
+            <div style={{ ...S.small, whiteSpace:'nowrap', overflow:'hidden', textOverflow:'ellipsis' }}>
+              {idx + 1}. {L.product_name}
+            </div>
+            <div style={{ fontWeight:800, textAlign:'right', color:'#B91C1C' }}>
+              {bill?.location_id ? (q == null ? '—' : q) : <span style={{ color:'#6B7280' }}>Set loc</span>}
+            </div>
+          </div>
+        );
+      })
+    ) : (
+      <div style={{ padding:12, color:'#6B7280' }}>No lines</div>
+    )}
+  </div>
+);
+
+
   /* ------------ right totals + charges + receipts ------------ */
   const TotalsCard = (
     <div style={S.rightCard}>
@@ -1525,7 +1821,7 @@ async function onDeleteLine(lineIdOrObj) {
       {isGST && (charges || []).map((c) => {
         const taxPreview = round2(Number(c.amount || 0) * Number(c.gst_rate || 0) / 100);
         return (
-          <div key={c.id} style={{ display: 'grid', gridTemplateColumns: '1fr 110px 100px 36px', gap: 6, marginBottom: 4, alignItems: 'center' }}>
+          <div key={c.id} style={{ display: 'grid', gridTemplateColumns: S.compactCols, gap: 6, marginBottom: 4, alignItems: 'center' }}>
             <input
               disabled={!canEdit}
               style={S.input}
@@ -1537,7 +1833,7 @@ async function onDeleteLine(lineIdOrObj) {
               disabled={!canEdit}
               type="text"
               inputMode="decimal"
-              style={S.input}
+              style={S.inputXS}
               defaultValue={Number(c.amount || 0) === 0 ? '' : String(c.amount)}
               onBlur={(e) => {
                 const raw = e.target.value.trim();
@@ -1548,7 +1844,7 @@ async function onDeleteLine(lineIdOrObj) {
             />
             <select
               disabled={!canEdit}
-              style={S.select}
+              style={S.selectXS}
               defaultValue={Number(c.gst_rate || 0)}
               onChange={(e) => onUpdateCharge(c, { gst_rate: Number(e.target.value) })}
             >
@@ -1559,12 +1855,12 @@ async function onDeleteLine(lineIdOrObj) {
               <option value={28}>28%</option>
             </select>
             {canEdit && (
-              <button title="Remove" onClick={() => onDeleteCharge(c)} style={{ ...S.btn, padding: 0, width: 36, height: 36, justifyContent: 'center' }}>
+              <button title="Remove" onClick={() => onDeleteCharge(c)} style={{ ...S.btn, padding: 0, width: 30, height: 30, justifyContent: 'center' }}>
                 <XCircle size={16} />
               </button>
             )}
 
-            <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: '1fr 110px 100px 36px', alignItems: 'center', fontSize: 12, color: '#374151' }}>
+            <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: S.compactCols, alignItems: 'center', fontSize: 12, color: '#374151' }}>
               <div />
               <div />
               <div style={{ textAlign: 'right' }}>Tax: ₹{taxPreview}</div>
@@ -1578,8 +1874,8 @@ async function onDeleteLine(lineIdOrObj) {
       {isGST && canEdit && (
         <div
           onClick={() => setShowAddCharge(true)}
-          style={{ color: '#2563EB', fontWeight: 600, cursor: 'pointer', margin: '6px 0' }}
-        >
+          style={{ color: '#2563EB', fontWeight: 600, cursor: 'pointer', margin: '6px 0', textAlign: 'right' }}
+>
           + Add Additional Charges
         </div>
       )}
@@ -1587,7 +1883,7 @@ async function onDeleteLine(lineIdOrObj) {
       {/* inline add charge form */}
       {isGST && canEdit && showAddCharge && (
         <div style={{ margin: '8px 0' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 110px 100px 36px', gap: 6, alignItems: 'center' }}>
+         <div style={{ display: 'grid', gridTemplateColumns: S.compactCols, gap: 6, alignItems: 'center' }}>
             <input
               placeholder="Enter charge (eg. Shipping)"
               style={S.input}
@@ -1598,12 +1894,12 @@ async function onDeleteLine(lineIdOrObj) {
               type="number"
               placeholder="₹"
               step="0.01"
-              style={S.input}
+              style={S.inputXS}
               value={chargeForm.amount}
               onChange={(e) => setChargeForm(f => ({ ...f, amount: e.target.value }))}
             />
             <select
-              style={S.select}
+               style={S.selectXS}
               value={Number(chargeForm.gst_rate || 0)}
               onChange={(e) => setChargeForm(f => ({ ...f, gst_rate: Number(e.target.value) }))}
             >
@@ -1613,7 +1909,7 @@ async function onDeleteLine(lineIdOrObj) {
               <option value={18}>18%</option>
               <option value={28}>28%</option>
             </select>
-            <button title="Close" onClick={() => setShowAddCharge(false)} style={{ ...S.btn, padding: 0, width: 36, height: 36, justifyContent: 'center' }}>
+            <button title="Close"onClick={() => setShowAddCharge(false)} style={{ ...S.btn, padding: 0, width: 36, height: 36, justifyContent: 'center' }}>
               <XCircle size={16} />
             </button>
           </div>
@@ -1655,7 +1951,7 @@ async function onDeleteLine(lineIdOrObj) {
 
           return (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', marginBottom: 6 }}>
-              <div>IGST@{rate}</div>
+              <div>GST</div>
               <div style={{ textAlign: 'right' }}>{INR(totalTax)}</div>
             </div>
           );
@@ -1959,16 +2255,10 @@ async function onDeleteLine(lineIdOrObj) {
 )}
 
       {/* grid: lines left, totals right */}
-      <div style={S.grid}>
-        <div>{LinesTable}</div>
-
-        <div>
- 
-
-          {/* Totals */}
-          <div style={{ marginTop: 12 }}>{TotalsCard}</div>
-        </div>
-      </div>
+ <div style={S.grid}>
+   <div style={{ minWidth: 0 }}>{LinesTable}</div>
+   <div style={{ width: 380, justifySelf: 'end' }}>{TotalsCard}</div>  {/* below + right */}
+ </div>
 
       {/* Customer picker */}
       {pickCustomerOpen && (
@@ -2065,7 +2355,21 @@ async function onDeleteLine(lineIdOrObj) {
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'flex-end' }}>
                   <div style={{ fontWeight: 700 }}>{price ? INR(price) : ''}</div>
-                  <button style={S.btn} onClick={() => handleProductSelect(p)}>+ Add</button>
+                   {(() => {
+     const k = sellKey(p.id, null); // no variant yet; variant gets rechecked before add
+     const known = sellableMap?.[k];
+     const soldOut = known && Number(known.sellable || 0) <= 0;
+     return (
+       <button
+         style={{ ...S.btn, opacity: soldOut ? 0.5 : 1, cursor: soldOut ? 'not-allowed' : 'pointer' }}
+         disabled={soldOut}
+         onClick={() => handleProductSelect(p)}
+         title={soldOut ? 'No stock in inventory' : 'Add'}
+       >
+          Add
+       </button>
+     );
+   })()}
                 </div>
               </div>
             );

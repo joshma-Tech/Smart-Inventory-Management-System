@@ -3,7 +3,7 @@
 
 const { UniqueConstraintError } = require('sequelize');
 const db = require('../../models');
-
+const axios = require('axios');
 const {
   sequelize,
   SalesBill,
@@ -15,33 +15,81 @@ let Tax = null;
 try { Tax = require('./tax'); } catch (_) { /* optional */ }
 
 // ───────────────────────── helpers ─────────────────────────
+const INVENTORY_SERVICE_URL =
+  process.env.INVENTORY_SERVICE_URL ||
+  process.env.INVENTORY_URL ||
+  'http://inventory-backend:3340';
+
+
+async function ensureSellable({ location_id, product_id, variant_id, qty }) {
+  if (!product_id) return; // only validate when linked to a product
+  const key = `${product_id}:${variant_id ?? 'null'}`;
+  const r = await inv.get('/inventory/management/sellable', {
+    params: { location_id, keys: key },
+  });
+  const sellable = Number(r?.data?.rows?.[key]?.sellable || 0);
+
+  if (sellable <= 0) {
+    const e = new Error('No stock in inventory or product not added in inventory');
+    e.status = 400;
+    throw e;
+  }
+  if (qty > sellable) {
+    const e = new Error(`Only ${sellable} available in inventory`);
+    e.status = 400;
+    throw e;
+  }
+}
+
+
+const asBool = (v) =>
+  (typeof v === 'boolean' ? v
+   : ['1','true','y','yes','on'].includes(String(v).toLowerCase()));
+
+const inv = axios.create({ baseURL: INVENTORY_SERVICE_URL, timeout: 8000 });
 
 const toNum = (v, def = 0) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : def;
 };
 
+
+
+
 const clamp = (n, min, max) => Math.min(Math.max(n, min), max);
 const upper = (s, def = '') => (s == null ? def : String(s).toUpperCase().trim());
 
-function computeLineFigures({ qty, unit_price, discount_type, discount_value, gst_rate }) {
+function computeLineFigures({
+  qty, unit_price, discount_type, discount_value, gst_rate, tax_inclusive = false
+}) {
+  const round2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
+
+  // per-unit discount
   let perUnitDiscount = 0;
   if (discount_type === 'PERCENT') {
     perUnitDiscount = unit_price * clamp(discount_value, 0, 100) / 100;
   } else if (discount_type === 'AMOUNT') {
     perUnitDiscount = clamp(discount_value, 0, unit_price);
   }
+
+  const rate    = clamp(gst_rate, 0, 100);
   const effUnit = Math.max(0, unit_price - perUnitDiscount);
-  const subtotal = qty * effUnit;
-  const tax = subtotal * clamp(gst_rate, 0, 100) / 100;
-  const total = subtotal + tax;
-  const round2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
-  return {
-    line_subtotal: round2(subtotal),
-    line_tax: round2(tax),
-    line_total: round2(total),
-  };
+  const gross   = round2(qty * effUnit); // price customer pays for this line
+
+  if (asBool(tax_inclusive)) {
+    // GST is inside the gross (MRP flow)
+    const taxable = rate > 0 ? round2(gross / (1 + rate / 100)) : gross;
+    const tax     = round2(gross - taxable);
+    return { line_subtotal: taxable, line_tax: tax, line_total: gross };
+  } else {
+    // tax-exclusive flow (old behavior)
+    const taxable = gross;
+    const tax     = round2(taxable * rate / 100);
+    const total   = round2(taxable + tax);
+    return { line_subtotal: taxable, line_tax: tax, line_total: total };
+  }
 }
+
 exports.listLines = async (req, res) => {
   const billId = req.params.id;
   const rows = await db.SalesBillLine.findAll({
@@ -126,7 +174,18 @@ exports.addLine = async (req, res) => {
 
     if (!['NONE','PERCENT','AMOUNT'].includes(discount_type)) discount_type = 'NONE';
 
-    const figures = computeLineFigures({ qty, unit_price, discount_type, discount_value, gst_rate });
+       const location_id = bill.location_id || Number(process.env.SALES_DEFAULT_LOCATION_ID || 0);
+    if (location_id) {
+      await ensureSellable({
+        location_id,
+        product_id: body.product_id ?? null,
+        variant_id: body.variant_id ?? null,
+        qty,
+      });
+    }
+
+const tax_inclusive = !!body.chosen_mrp || asBool(body.tax_inclusive);
+const figures = computeLineFigures({ qty, unit_price, discount_type, discount_value, gst_rate, tax_inclusive });
 
     const rowData = {
       product_id: body.product_id ?? null,
@@ -213,8 +272,28 @@ exports.updateLine = async (req, res) => {
 
     if (!['NONE','PERCENT','AMOUNT'].includes(discount_type)) discount_type = 'NONE';
 
-    const figures = computeLineFigures({ qty, unit_price, discount_type, discount_value, gst_rate });
 
+    // ✅ INVENTORY CHECK (use resolved line fields)
+    const location_id = bill.location_id || Number(process.env.SALES_DEFAULT_LOCATION_ID || 0);
+    if (location_id) {
+      await ensureSellable({
+        location_id,
+        product_id: line.product_id ?? null,   // use line.* after applying body changes
+        variant_id: line.variant_id ?? null,
+        qty,
+      });
+    }
+
+
+
+const tax_inclusive =
+  asBool(body.tax_inclusive) ||
+  !!(Object.prototype.hasOwnProperty.call(body, 'chosen_mrp') ? body.chosen_mrp : line.chosen_mrp);
+
+const figures = computeLineFigures({ qty, unit_price, discount_type, discount_value, gst_rate, tax_inclusive });
+
+
+    
     line.qty = qty;
     line.unit_price = unit_price;
     line.discount_type = discount_type;
@@ -223,6 +302,8 @@ exports.updateLine = async (req, res) => {
     line.line_subtotal = figures.line_subtotal;
     line.line_tax = figures.line_tax;
     line.line_total = figures.line_total;
+
+    
 
     await line.save({ transaction: t });
 

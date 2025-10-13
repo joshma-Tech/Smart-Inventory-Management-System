@@ -822,5 +822,22 @@ router.get(
   }
 );
 
+// Get quick sellable (on-hand) for many (product,variant) at a location
+router.get(
+  '/management/sellable',
+  authenticate,
+  checkPermission('inventory.management.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/management/sellable', {
+        ...fwd(req),
+        params: req.query, // expects: { location_id, keys: "p1:v1,p2:null,..." }
+      })
+    );
+  }
+);
+
+
+
 
 export default router;

@@ -568,3 +568,95 @@ exports.getMapHierarchy = async (req, res, next) => {
     next(err);
   }
 };
+
+// management.js
+
+
+exports.getSellable = async (req, res, next) => {
+  try {
+    const rawKeys = String(req.query.keys || '');
+    const keys = rawKeys.split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+      .map(k => {
+        const [p, v] = k.split(':');
+        return {
+          key: k,
+          product_id: Number(p),
+          variant_id: (v === 'null' || v === undefined) ? null : Number(v),
+        };
+      });
+
+    if (!keys.length) return res.json({ ok: true, rows: {} });
+
+    // ---- totals mode? ----
+    const agg = String(req.query.aggregate || req.query.scope || '').toUpperCase();
+    const lid = req.query.location_id;
+    const lidStr = lid == null ? '' : String(lid).toLowerCase();
+    const wantsTotal =
+      agg === 'TOTAL' ||
+      req.query.totals === '1' ||
+      lid == null ||
+      ['all', 'total', '0', '-1', ''].includes(lidStr);
+
+    // Build OR list for (product_id, variant_id)
+    const ors = keys.map(({ product_id, variant_id }) => ({
+      product_id,
+      ...(variant_id === null ? { variant_id: { [Op.is]: null } } : { variant_id }),
+    }));
+
+    if (wantsTotal) {
+      // sum across ALL locations
+      const rows = await InventoryBalance.findAll({
+        where: { [Op.or]: ors },
+        attributes: [
+          'product_id',
+          'variant_id',
+          [sequelize.fn('SUM', sequelize.col('on_hand_nos')), 'sum_on_hand'],
+          [sequelize.fn('MAX', sequelize.col('updatedAt')), 'as_of'],
+        ],
+        group: ['product_id', 'variant_id'],
+      });
+
+      const out = {};
+      for (const k of keys) {
+        const r = rows.find(r =>
+          Number(r.product_id) === k.product_id &&
+          ((k.variant_id === null && r.variant_id == null) ||
+           Number(r.variant_id) === k.variant_id)
+        );
+        out[k.key] = {
+          sellable: asDec(r ? r.get('sum_on_hand') : 0),
+          as_of: r?.get('as_of')?.toISOString?.() || new Date().toISOString(),
+        };
+      }
+      return res.json({ ok: true, rows: out, mode: 'TOTAL' });
+    }
+
+    // ---- location-specific mode (existing behavior) ----
+    const location_id = Number(req.query.location_id);
+    if (!location_id) {
+      return res.status(400).json({ ok: false, error: 'location_id required (or pass aggregate=total)' });
+    }
+
+    const rows = await InventoryBalance.findAll({
+      where: { [Op.or]: ors.map(o => ({ ...o, location_id })) },
+      attributes: ['product_id', 'variant_id', 'on_hand_nos', 'updatedAt'],
+    });
+
+    const out = {};
+    for (const k of keys) {
+      const r = rows.find(r =>
+        Number(r.product_id) === k.product_id &&
+        ((k.variant_id === null && r.variant_id == null) ||
+         Number(r.variant_id) === k.variant_id)
+      );
+      out[k.key] = {
+        sellable: asDec(r?.on_hand_nos),
+        as_of: r?.updatedAt?.toISOString?.() || new Date().toISOString(),
+      };
+    }
+    return res.json({ ok: true, rows: out, mode: `LOC:${location_id}` });
+  } catch (err) { next(err); }
+};
+// wire: router.get('/sellable', management.getSellable);

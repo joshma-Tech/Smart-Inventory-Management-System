@@ -327,6 +327,9 @@ export const getTree           = (params = {}, opt) => req(`/tree`, { base: INVE
 export const getBreadcrumbs    = (id, opt)          => req(`/breadcrumbs/${encodeURIComponent(id)}`, { base: INVENTORY_LOCATION_BASE, ...asOpts(opt) });
 export const checkCodeUnique   = (full_code, exclude_id, opt) =>
   req(`/check/code/${encodeURIComponent(full_code)}`, { base: INVENTORY_LOCATION_BASE, params: { exclude_id }, ...asOpts(opt) });
+// SELLABLE: GET /inventory/management/sellable
+export const getSellable = (params = {}, opt) =>
+  req(`/sellable`, { base: MANAGEMENT_BASE, params, ...asOpts(opt) });
 
 /* ---- Put-away ---- */
 export const commitPutawayOpening = ({ entries, idempotency_key }, opt) =>

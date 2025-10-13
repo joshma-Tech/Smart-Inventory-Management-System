@@ -360,6 +360,11 @@ export const getProductInsights = (product_id, variant_id, opt) =>
     ...(opt || {}),
   });
 
+
+// SELLABLE: GET /inventory/management/sellable
+export const getSellable = (params = {}, opt) =>
+  req(`/sellable`, { base: MANAGEMENT_BASE, params, ...asOpts(opt) });
+
 // GET /inventory/insights/products/:product_id/report.pdf?variant_id=
 // Returns: { ok, status, contentType, blob }
 export const exportProductInsightsPdf = async ({ product_id, variant_id } = {}, opt) => {
@@ -373,4 +378,5 @@ export const exportProductInsightsPdf = async ({ product_id, variant_id } = {}, 
   const contentType = res.headers.get('content-type') || 'application/octet-stream';
   const blob = await res.blob(); // can be PDF or JSON error
   return { ok: res.ok, status: res.status, contentType, blob };
+  
 };

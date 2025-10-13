@@ -3,7 +3,10 @@
 
 const { Op, UniqueConstraintError } = require('sequelize');
 const db = require('../../models');
-
+const INV_PREFIX = process.env.INVOICE_PREFIX || 'INV-';
+const INV_PAD    = Number(process.env.INVOICE_PAD || 6);
+const INV_START  = Number(process.env.INVOICE_START || 3311);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const {
   sequelize,
   SalesBill,
@@ -40,6 +43,51 @@ async function softRecompute(billId, t) {
     try { await Tax.recomputeFor(billId, t); } catch (_) { /* ignore */ }
   }
 }
+// Scope by company (optional), fresh read every attempt
+async function nextInvoiceCandidate(companyId = null) {
+  const [rows] = await sequelize.query(
+    `SELECT MAX(CAST(SUBSTRING(invoice_number, :pos) AS UNSIGNED)) AS last
+     FROM sales_bills
+     WHERE invoice_number LIKE :pfx
+       ${companyId == null ? '' : 'AND company_id = :cid'}
+       AND invoice_number REGEXP :rx`, // only pure digits after prefix
+    {
+      // no transaction here → fresh view
+      replacements: {
+        pos: INV_PREFIX.length + 1,
+        pfx: `${INV_PREFIX}%`,
+        cid: companyId,
+        rx: `^${INV_PREFIX.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}[0-9]+$`,
+      },
+    }
+  );
+  const last = Number(rows?.[0]?.last || 0);
+  const base = Math.max(last, INV_START - 1) + 1;
+  return INV_PREFIX + String(base).padStart(INV_PAD, '0');
+}
+
+async function createBillWithAutoInvoice(payload, t) {
+  const MAX_TRIES = 10;
+  let lastErr = null;
+  for (let i = 1; i <= MAX_TRIES; i++) {
+    // compute outside the tx snapshot
+    const code = await nextInvoiceCandidate(payload.company_id ?? null);
+    try {
+      return await SalesBill.create({ ...payload, invoice_number: code }, { transaction: t });
+    } catch (e) {
+      const isUnique =
+        (e instanceof UniqueConstraintError) ||
+        String(e?.name || '').includes('UniqueConstraintError') ||
+        String(e?.parent?.code || '').toLowerCase() === 'er_dup_entry';
+      if (!isUnique) throw e;
+      lastErr = e;
+      await sleep(10 * i); // small backoff, then try again (fresh MAX next loop)
+    }
+  }
+  const err = new Error('Failed to allocate invoice number. Please retry.');
+  err.status = 409; err.cause = lastErr; throw err;
+}
+
 
 // ---------- LIST / VIEW / EXPORT ----------
 
@@ -161,10 +209,8 @@ exports.exportOne = async (req, res) => {
  */
 exports.create = async (req, res) => {
   const userId = req.user?.id || 0;
-
   const { supply_type, pos_state_code } = computeSupply(
-    req.body.company_state_code,
-    req.body.customer_state_code
+    req.body.company_state_code, req.body.customer_state_code
   );
 
   const initialStatus = ['quotation', 'unpaid'].includes(String(req.body.status || '').toLowerCase())
@@ -177,7 +223,7 @@ exports.create = async (req, res) => {
     bill_date: req.body.bill_date || new Date(),
     paid_at: null,
 
-    // customer snapshot
+    // customer/company snapshots…
     customer_id: req.body.customer_id ?? null,
     customer_branch_id: req.body.customer_branch_id ?? null,
     customer_name: req.body.customer_name || null,
@@ -187,7 +233,6 @@ exports.create = async (req, res) => {
     customer_phone: req.body.customer_phone || null,
     customer_email: req.body.customer_email || null,
 
-    // company snapshot
     company_id: req.body.company_id ?? null,
     company_name: req.body.company_name || null,
     company_gstin: req.body.company_gstin || null,
@@ -195,25 +240,20 @@ exports.create = async (req, res) => {
     company_state_code: req.body.company_state_code || null,
     company_address: req.body.company_address || null,
 
-    // billing address snapshot
-    bill_to_street:      req.body.bill_to_street || null,
-    bill_to_city:        req.body.bill_to_city || null,
-    bill_to_state:       req.body.bill_to_state || null,
+    bill_to_street: req.body.bill_to_street || null,
+    bill_to_city: req.body.bill_to_city || null,
+    bill_to_state: req.body.bill_to_state || null,
     bill_to_postal_code: req.body.bill_to_postal_code || null,
-    bill_to_country:     req.body.bill_to_country || null,
+    bill_to_country: req.body.bill_to_country || null,
 
-    // shipping address snapshot
-    ship_to_street:      req.body.ship_to_street || null,
-    ship_to_city:        req.body.ship_to_city || null,
-    ship_to_state:       req.body.ship_to_state || null,
+    ship_to_street: req.body.ship_to_street || null,
+    ship_to_city: req.body.ship_to_city || null,
+    ship_to_state: req.body.ship_to_state || null,
     ship_to_postal_code: req.body.ship_to_postal_code || null,
-    ship_to_country:     req.body.ship_to_country || null,
+    ship_to_country: req.body.ship_to_country || null,
 
-    // GST context
-    pos_state_code,
-    supply_type,
+    pos_state_code, supply_type,
 
-    // discounts & rounding
     bill_discount_scope: req.body.bill_discount_scope ?? null,
     bill_discount_type:  req.body.bill_discount_type  ?? 'NONE',
     bill_discount_value: req.body.bill_discount_value ?? 0,
@@ -221,43 +261,28 @@ exports.create = async (req, res) => {
     auto_round_off: !!req.body.auto_round_off,
     round_off: req.body.round_off ?? 0,
 
-    // totals
-    items_subtotal: 0,
-    items_tax: 0,
-    charges_subtotal: 0,
-    charges_tax: 0,
-    taxable_total: 0,
-    tax_total: 0,
-    total_before_round: 0,
-    grand_total: 0,
+    items_subtotal: 0, items_tax: 0,
+    charges_subtotal: 0, charges_tax: 0,
+    taxable_total: 0, tax_total: 0,
+    total_before_round: 0, grand_total: 0,
 
-    // payment summary
-    paid_amount: 0,
-    last_payment_mode: null,
+    paid_amount: 0, last_payment_mode: null,
 
-    // audit
     created_by_user_id: userId,
     updated_by_user_id: userId,
-
-    // invoice number snapshot
-    invoice_number: req.body.invoice_number || null,
+    // NOTE: invoice_number will be injected by createBillWithAutoInvoice
   };
 
+  // keep your bill_number_code for status 'unpaid' if you want
   if (payload.status === 'unpaid') {
     payload.bill_number_code = makeBillSeries();
   }
 
-  try {
-    const bill = await SalesBill.create(payload);
+  await sequelize.transaction(async (t) => {
+    const bill = await createBillWithAutoInvoice(payload, t);
     res.status(201).json(bill);
-  } catch (e) {
-    if (e instanceof UniqueConstraintError) {
-      return res.status(409).json({ message: 'Invoice number already exists for this company.' });
-    }
-    throw e;
-  }
+  });
 };
-
 /**
  * PUT /api/sales-bills/:id
  * Editable when status in ['quotation','unpaid'].
@@ -276,7 +301,6 @@ exports.update = async (req, res) => {
 
     const editable = [
       'bill_date',
-      'invoice_number',
       'customer_id','customer_branch_id','customer_name','customer_gstin','customer_state',
       'customer_state_code','customer_phone','customer_email',
       'company_id','company_name','company_gstin','company_state','company_state_code','company_address',
@@ -327,14 +351,7 @@ exports.update = async (req, res) => {
   });
 };
 
-exports.listCharges = async (req, res) => {
-  const billId = req.params.id;
-  const rows = await db.SalesBillCharge.findAll({
-    where: { bill_id: billId },
-    order: [['id','ASC']],
-  });
-  res.json({ data: rows });
-};
+
 
 /**
  * DELETE /api/sales-bills/:id
