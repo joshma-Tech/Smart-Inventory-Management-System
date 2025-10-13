@@ -1237,44 +1237,48 @@ shelf_id:  r.shelf_id  ?? loc.shelf_id,
                     <td style={{ ...S.td, textAlign:'right' }}>{fmt(r.offhand_nos)}</td>
 
                     {/* Overview (buckets) */}
-                    <td style={S.td}>
-   <div style={{ display:'flex', gap: 6, flexWrap:'wrap' }}>
-    {(() => {
-      const df = r.dead_flag || {};
-      const normalStyle = df.is_dead
-        ? S.chip('#FEE2E2', '#B91C1C')  // RED when dead
-        : S.chip('#ECFDF5', '#047857'); // GREEN when ok
-      return (
-        <>
+<td style={S.td}>
+  {(() => {
+    const df = r.dead_flag || {};
+    const localQty = (bucket(r, 'NORMAL') || 0) + (bucket(r, 'DAMAGED') || 0);
+    const normalStyle =
+      localQty > 0
+        ? (df.is_dead ? S.chip('#FEE2E2', '#B91C1C') : S.chip('#ECFDF5', '#047857'))
+        : S.chip('#F3F4F6', '#6B7280'); // neutral when no stock here
+
+    return (
+      <>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <span
             className="chipBtn"
             style={normalStyle}
             role="button"
-           onClick={() => handleChipClick(r, 'NORMAL')}
+            onClick={() => handleChipClick(r, 'NORMAL')}
             title={df.is_dead ? 'Normal stock is considered dead' : 'Normal stock is healthy'}
           >
-            NORMAL: {bucket(r,'NORMAL')}
+            NORMAL: {bucket(r, 'NORMAL')}
           </span>
           <span
             className="chipBtn"
-            style={S.chip('#FEF3C7','#92400E')}
+            style={S.chip('#FEF3C7', '#92400E')}
             role="button"
             onClick={() => handleChipClick(r, 'DAMAGED')}
           >
-            DAMAGED: {bucket(r,'DAMAGED')}
+            DAMAGED: {bucket(r, 'DAMAGED')}
           </span>
-        </>
-      );
-    })()}
-  </div>
-  {r.dead_flag?.is_dead && (
-    <div style={{ ...S.small, marginTop: 6, color: '#B91C1C' }}>
-      Dead for {Math.max(0, (r.dead_flag.over_days ?? 0))} days
-      {' '}(<strong>age</strong> {r.dead_flag.age_days ?? '—'}d
-      {' '}· <strong>rule</strong> {r.dead_flag.rule_days ?? '—'}d
-      {r.dead_flag.anchor_at ? ` · anchor ${fmtISODate(r.dead_flag.anchor_at)}` : ''})
-    </div>
-  )}
+        </div>
+
+        {df.is_dead && localQty > 0 && (
+          <div style={{ ...S.small, marginTop: 6, color: '#B91C1C' }}>
+            Dead for {Math.max(0, (r.dead_flag?.over_days ?? 0))} days
+            {' '}(<strong>age</strong> {r.dead_flag?.age_days ?? '—'}d
+            {' '}· <strong>rule</strong> {r.dead_flag?.rule_days ?? '—'}d
+            {r.dead_flag?.anchor_at ? ` · anchor ${fmtISODate(r.dead_flag.anchor_at)}` : ''})
+          </div>
+        )}
+      </>
+    );
+  })()}
 </td>
 
                     {/* Action */}
