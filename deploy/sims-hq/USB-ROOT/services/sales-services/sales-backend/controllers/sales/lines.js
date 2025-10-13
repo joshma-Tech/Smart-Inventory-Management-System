@@ -139,6 +139,7 @@ exports.addLine = async (req, res) => {
       color: body.color ?? null,
       image_url: body.image_url ?? null,
       extra_description: body.extra_description ?? null,
+      
 
       sell_uom_id: body.sell_uom_id ?? null,
 

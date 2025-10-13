@@ -15,7 +15,7 @@ import {
   listSalesLines, listSalesCharges, listSalesReceipts, 
 
   // Catalog
-  listProducts, getProduct, listVariants, listUoms, PRODUCT_BASE,
+ listProducts, getProduct, listVariants, listUoms, getPricebook, PRODUCT_BASE,
 
   // Customers
 
@@ -29,7 +29,23 @@ import {
 const round2 = (x) => Math.round((Number(x) + Number.EPSILON) * 100) / 100;
 const INR = (n) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(n || 0));
 const todayISO = () => new Date().toISOString().slice(0, 10);
-const pickArr = (r) => Array.isArray(r) ? r : (r?.data ?? r?.rows ?? r?.items ?? r?.results ?? []);
+// AFTER — understands content/products + nested variants
+const pickArr = (r) => {
+  if (Array.isArray(r)) return r;
+
+  // common direct keys
+  for (const k of ['data','rows','items','results','content','products']) {
+    if (Array.isArray(r?.[k])) return r[k];
+  }
+
+  // nested under data
+  if (Array.isArray(r?.data)) return r.data;
+  for (const k of ['content','items','results','rows','products']) {
+    if (Array.isArray(r?.data?.[k])) return r.data[k];
+  }
+
+  return [];
+};
 const clamp = (n, min, max) => Math.min(Math.max(Number(n || 0), min), max);
 const clampPct = (v) => Math.min(Math.max(Number(v || 0), 0), 100);
 const clampAmt = (v, max) => Math.min(Math.max(Number(v || 0), 0), Number(max || 0));
@@ -147,6 +163,12 @@ const [priceOpen, setPriceOpen] = useState(false);
   // --- UOM picker state (fix Hooks-in-JSX issue) ---
 const [uomChoices, setUomChoices] = useState([]);
 const [uomLoading, setUomLoading] = useState(false);
+// near other selectors
+const [selectedUomMasterId, setSelectedUomMasterId] = useState(null);
+const cleanScan = (s) => (s || '').replace(/[\r\n\t]/g, '').trim();
+// AFTER — strip all non-digits, then test length
+const looksLikeBarcode = (s) => /^\d{6,}$/.test((s || '').replace(/\D+/g, ''));
+const MIN_Q = 3; // don’t query for super-short text
 
 useEffect(() => {
   (async () => {
@@ -191,7 +213,7 @@ const [selShipId, setSelShipId]       = useState(null);
 // UI toggles
 const [showAddCharge, setShowAddCharge] = useState(false);
 const [chargeForm, setChargeForm] = useState({ label: '', amount: '', gst_rate: 0 });
-
+const [searchMode, setSearchMode] = useState('name'); // 'name' | 'barcode'
 // payment modal state
 const [payOpen, setPayOpen] = useState(false);
 const [payMode, setPayMode] = useState('cash'); // 'cash' | 'eftpos' | 'split'
@@ -320,6 +342,55 @@ async function applyBranchSelection() {
   await advanceFrom('branch');
 }
 
+async function getMrpChoices(productId, variantId, sellUomMasterId) {
+  try {
+    const res = await getPricebook(productId);
+    const rows = pickArr(res) || [];
+
+    const matches = rows.filter(r => {
+      const vid =
+        r.variant_id ??
+        r.product_variant_id ??
+        r.variantId ??
+        null;
+
+      const uom =
+        r.sell_uom_master_id ?? // ← add this
+        r.sell_uom_id ??
+        r.uom_master_id ??      // ← add this
+        r.uom_id ??
+        r.unit_id ??
+        r.product_uom_id ??
+        null;
+
+      // Treat nulls in pricebook as “applies to all”
+      const vOk = (variantId == null) || (vid == null) || Number(vid) === Number(variantId);
+      const uOk = (sellUomMasterId == null) || (uom == null) || Number(uom) === Number(sellUomMasterId);
+      return vOk && uOk;
+    });
+
+    const vals = new Set();
+    const take = (x) => { const n = Number(x); if (Number.isFinite(n) && n > 0) vals.add(round2(n)); };
+
+    for (const r of matches) {
+      // accept more possible price field names
+      [
+        r.mrp_inclusive, r.mrp,
+        r.price_inclusive, r.price_incl, r.price_inc, // common variants
+        r.selling_price,                               // some backends
+        r.price, r.value, r.rate
+      ].forEach(take);
+    }
+
+    const out = Array.from(vals.values());
+    if (out.length) return out;
+  } catch (e) {
+    console.warn('getMrpChoices -> fallback', e);
+  }
+
+  return collectMrpOptions(productDetail || {}, variantId, sellUomMasterId);
+}
+
 async function applyShipSelection() {
   const SAddr = findShip(selShipId);
   const shipAddr = addrOf(SAddr || {});
@@ -385,8 +456,10 @@ function normalizeLines(arr = []) {
   );
 }
   /* ------------- styles ------------- */
-  const GRID_GST   = '40px minmax(160px,1fr) 160px 120px 140px 160px 120px 150px';
-  const GRID_LOCAL = '40px minmax(160px,1fr) 240px 120px 150px';
+ //            No   Item                     HSN   QTY    UOM   MRP   DISC   TAX   AMT
+ const GRID_GST   = '40px minmax(160px,1fr) 160px 120px 120px 140px 160px 120px 150px';
+ //            No   Item                     QTY   UOM   MRP    AMT
+ const GRID_LOCAL = '40px minmax(160px,1fr) 120px 120px 150px 150px';
 
   const S = {
     page: { padding: 16, fontFamily: `Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial`, color: '#111827' },
@@ -408,7 +481,7 @@ function normalizeLines(arr = []) {
     smallInput: { width: 140, padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff', textAlign: 'left' },
     select: { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#fff' },
 
-    grid: { display: 'grid', gridTemplateColumns: 'minmax(800px,1fr) 460px', gap: 12 },
+    grid: { display: 'grid', gridTemplateColumns: '1fr', gap: 12 },
 
     tableCard: { border: '1px solid #E6E9EE', borderRadius: 8, overflow: 'hidden', background: '#fff' },
     headCell: { padding: '10px 12px', background: '#F3F4F6', borderBottom: '1px solid #E6E9EE', borderRight: '1px solid #E6E9EE', fontWeight: 700, textAlign: 'left' },
@@ -470,27 +543,35 @@ useEffect(() => {
     await refetchAll();
   }
 
-  async function fetchAllParts(id) {
-  const [H, Ls, Cs, Rs] = await Promise.all([
+ async function fetchAllParts(id) {
+  const [H, Ls, Cs] = await Promise.all([
     getSalesBill(id),
     listSalesLines(id).catch(() => null),
     listSalesCharges(id).catch(() => null),
-    listSalesReceipts(id).catch(() => null),
   ]);
 
   const billObj = H?.data ?? H ?? {};
 
   return {
     bill: billObj,
-    // if a list endpoint failed/doesn't exist, fall back to the embedded arrays
     lines: normalizeLines(Ls ? pickArr(Ls) : extractLines(billObj)),
     charges: Cs ? pickArr(Cs)
                 : (Array.isArray(billObj?.charges) ? billObj.charges : extractLines(billObj?.charges || {})),
-    receipts: Rs ? pickArr(Rs)
-                 : (Array.isArray(billObj?.receipts) ? billObj.receipts : extractLines(billObj?.receipts || {})),
+    receipts: Array.isArray(billObj?.receipts) ? billObj.receipts : [], // lazy-load later
   };
 }
-
+async function pasteFromClipboard() {
+  try {
+    const txt = await navigator.clipboard.readText();
+    const t = cleanScan(txt);
+    if (!t) { alert('Clipboard is empty.'); return; }
+    setItemOpen(true);
+    setItemQ(t);
+    setBarcode(looksLikeBarcode(t) ? t : '');
+  } catch {
+    alert('Clipboard blocked by the browser. Click the search box and press ⌘V.');
+  }
+}
   /* ------------- customer picker ------------- */
   useEffect(() => {
     if (!pickCustomerOpen) return;
@@ -618,29 +699,70 @@ async function startWithCustomer(cust) {
   }
 }
   /* ------------- product picker ------------- */
-  useEffect(() => {
-    if (!itemOpen) return;
-    setItemLoading(true);
-    const token = ++itemDebounceRef.current;
-    const q = (itemQ || barcode || '').trim();
+useEffect(() => {
+  if (!itemOpen) return;
+  const token = ++itemDebounceRef.current;
 
-    const run = async () => {
-      try {
-        const res = await listProducts(q ? { q, limit: 20 } : { limit: 20 });
-        if (itemDebounceRef.current !== token) return;
-        const list = pickArr(res) || [];
-        setItemResults(list);
-      } catch {
-        if (itemDebounceRef.current !== token) return;
-        setItemResults([]);
-      } finally {
-        if (itemDebounceRef.current === token) setItemLoading(false);
+  const raw = cleanScan(itemQ || '');
+  const digits = (raw || '').replace(/\D+/g, '');
+
+  // Barcode mode: require at least 1 digit, cap at 20
+  if (searchMode === 'barcode') {
+    if (digits.length === 0) {
+      setItemResults([]);
+      setItemLoading(false);
+      return;
+    }
+  } else {
+    // Name mode: keep existing “short query” guard
+    if (!raw || raw.length < 2) {
+      setItemResults([]);
+      setItemLoading(false);
+      return;
+    }
+  }
+
+  setItemLoading(true);
+
+  (async () => {
+    try {
+      let rows = [];
+
+      if (searchMode === 'barcode') {
+        // STRICT: only straight number, up to 20 digits, no EAN/UPC alternates, no fuzzy qs
+        const code = digits.slice(0, 20);
+        const pick = (x) => (Array.isArray(x) ? x : pickArr(x) || []);
+
+        // Prefer SDK:
+        rows = pick(await listProducts({ barcode: code, page: 1, size: 20 }));
+
+        // Fallback to HTTP only if SDK failed/empty:
+        if (!rows.length) {
+          const qs = new URLSearchParams({ barcode: code, page: '1', size: '20' }).toString();
+          const r = await fetch(`${PRODUCT_BASE}/products?${qs}`, { credentials: 'include' });
+          if (r.ok) {
+            const j = await r.json();
+            rows = pick(j);
+          }
+        }
+
+        // DO NOT client-filter or do EAN/UPC swaps — return exactly what backend returns
+      } else {
+        // Name mode unchanged (simple text search)
+        const pick = (x) => (Array.isArray(x) ? x : pickArr(x) || []);
+        rows = pick(await listProducts({ q: raw, page: 1, size: 20 }));
       }
-    };
 
-    const t = setTimeout(run, q ? 200 : 0);
-    return () => clearTimeout(t);
-  }, [itemQ, barcode, itemOpen]);
+      if (itemDebounceRef.current === token) setItemResults(rows || []);
+    } catch {
+      if (itemDebounceRef.current === token) setItemResults([]);
+    } finally {
+      if (itemDebounceRef.current === token) setItemLoading(false);
+    }
+  })();
+}, [itemOpen, itemQ, searchMode]);
+
+
 
  async function fetchProductDetail(productOrId) {
   setDetailLoading(true);
@@ -656,20 +778,19 @@ async function startWithCustomer(cust) {
     catch { full = await getProduct(id); }
     full = full?.data ?? full;
 
+    // ensure variants
     if (!Array.isArray(full?.variants)) {
-      try {
-        const vr = await listVariants(id);
-        full = { ...(full || {}), variants: (vr?.data || vr || []) };
-      } catch {}
+      try { full = { ...(full || {}), variants: pickArr(await listVariants(id)) }; } catch {}
+    }
+    // ensure uoms (used by collectMrpOptions fallback)
+    if (!Array.isArray(full?.uoms)) {
+      try { full = { ...(full || {}), uoms: pickArr(await listUoms(id)) }; } catch {}
     }
 
     if (full) {
       full.image_url = absImage(full.image_url || full.thumbnail || full.image_key);
       if (Array.isArray(full.variants)) {
-        full.variants = full.variants.map(v => ({
-          ...v,
-          image_url: absImage(v.image_url || v.image_key),
-        }));
+        full.variants = full.variants.map(v => ({ ...v, image_url: absImage(v.image_url || v.image_key) }));
       }
     }
 
@@ -686,7 +807,10 @@ async function loadUomsForVariant(productId, variantId) {
     const res = await listUoms(productId);
     const rows = (pickArr(res) || []).map(u => ({
       ...u,
-      id: u.id ?? u.uom_id ?? u.sell_uom_id ?? u.unit_id,
+      // row id used by product_uoms table (what you save on the line)
+      id: u.id ?? u.product_uom_id ?? u.uom_map_id ?? u.sell_uom_map_id,
+      // master UOM id (what pricebook uses)
+      sell_uom_master_id: u.sell_uom_id ?? u.uom_id ?? u.unit_id ?? u.master_uom_id ?? null,
       sell_uom: u.sell_uom || u.name || u.code || u.label || "",
       variant_id: u.variant_id ?? u.variantId ?? null,
     }));
@@ -752,9 +876,11 @@ async function handleProductSelect(summaryProduct) {
     return;
   }
 
-  // No variants: add immediately with product price
-  await onAddItemWithOptions(full, null, null, null);
-  setItemOpen(false);
+ // No variants: select UOM then MRP from pricebook
+ setProductDetail(full);
+ setSelectedVariantId(null);
+ setItemOpen(false);
+ setUomOpen(true);
 }
 async function onAddItemWithOptions(productFull, variantId = null, sellUomId = null, unitPriceOverride = null) {
   if (!bill?.id) {
@@ -769,18 +895,20 @@ async function onAddItemWithOptions(productFull, variantId = null, sellUomId = n
   if (Array.isArray(productFull?.uoms)) rememberUoms(productFull.uoms);
 
   const variantText = chosenVar?.colour || chosenVar?.color || chosenVar?.description || null;
-
+ const uomText = sellUomId ? uomLabel(sellUomId) : null;
   // Prefer variant price → then product → allow explicit override last
-  const unitPrice = Number(
-    unitPriceOverride ??
-    chosenVar?.sell_price ?? chosenVar?.mrp_inclusive ?? chosenVar?.mrp ??
-    productFull?.sell_price ?? productFull?.mrp_inclusive ?? productFull?.mrp ?? 0
-  );
+ const computedFallback = Number(
+   chosenVar?.sell_price ?? chosenVar?.mrp_inclusive ?? chosenVar?.mrp ??
+   productFull?.sell_price ?? productFull?.mrp_inclusive ?? productFull?.mrp ?? 0
+ );
+ const unitPrice = Number(unitPriceOverride ?? computedFallback);
 
   const body = {
     product_id: productFull.id,
-    product_name: productFull.name || productFull.title || productFull.sku || 'Item',
-    product_sku: productFull.sku || productFull.barcode || productFull.shortcut_code || null,
+    product_name: productFull.name || productFull.title || 'Item',
+    product_sku: productFull.sku || productFull.shortcut_code || null, // keep once
+    product_barcode: productFull.barcode || productFull.ean || productFull.upc || null,
+    variant_barcode: chosenVar?.barcode || chosenVar?.ean || chosenVar?.upc || null,
     image_url: absImage(variantImg),
     hsn: productFull.hsn || productFull.hsn_code || productFull.hsn_sac || null,
     qty: 1,
@@ -796,8 +924,14 @@ async function onAddItemWithOptions(productFull, variantId = null, sellUomId = n
     uom_id: sellUomId ?? null,
 
     // UI sugar
-    extra_description: variantText || productFull.description || null,
+     // store UOM text into extra_description for later display/search
+   extra_description: [variantText || productFull.description, uomText ? `UOM: ${uomText}` : null]
+   .filter(Boolean)
+     .join(' • ') || null,
     color: variantText || null,
+
+   // persist the exact choice the user tapped
+   chosen_mrp: unitPrice || null,
   };
 
   try {
@@ -846,6 +980,90 @@ async function onUpdateLine(lineIdOrObj, patch) {
   await updateSalesLine(bill.id, lid, patch);
   await recomputeSalesBill(bill.id);
   await refetchAll();
+}
+
+async function smartProductSearch(q) {
+  const raw = cleanScan(q);
+  if (!raw || raw.length < MIN_Q) return [];
+
+  const digits = raw.replace(/\D+/g, '');
+  const looksBarcode = digits.length >= 8 && digits.length <= 20; // typical range
+  const token = looksBarcode ? digits : raw;
+
+  const toArr = (x) => Array.isArray(x) ? x : pickArr(x) || [];
+  const trySDK  = async (params) => { try { const r = await listProducts(params); return toArr(r); } catch { return []; } };
+  const tryHTTP = async (params) => {
+    try {
+      const qs = new URLSearchParams({ page:'1', size:'20', ...params }).toString();
+      const r = await fetch(`${PRODUCT_BASE}/products?${qs}`, { credentials: 'include' });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const j = await r.json();
+      return toArr(j);
+    } catch { return []; }
+  };
+
+  const bag = new Map();
+
+  if (looksBarcode) {
+    for (const p of await trySDK({ barcode: token, page:1, size:20 })) bag.set(p.id ?? crypto.randomUUID?.() ?? Math.random(), p);
+    if (bag.size === 0) for (const p of await tryHTTP({ barcode: token })) bag.set(p.id ?? Math.random(), p);
+
+    if (bag.size === 0) {
+      for (const p of await trySDK({ ean: token, page:1, size:20 })) bag.set(p.id ?? Math.random(), p);
+      if (bag.size === 0) for (const p of await tryHTTP({ ean: token })) bag.set(p.id ?? Math.random(), p);
+    }
+    if (bag.size === 0) {
+      for (const p of await trySDK({ upc: token, page:1, size:20 })) bag.set(p.id ?? Math.random(), p);
+      if (bag.size === 0) for (const p of await tryHTTP({ upc: token })) bag.set(p.id ?? Math.random(), p);
+    }
+  } else {
+    // text search only when it’s not a barcode
+    for (const p of await trySDK({ q: raw, page:1, size:20 })) bag.set(p.id ?? Math.random(), p);
+    if (bag.size === 0) for (const p of await tryHTTP({ q: raw })) bag.set(p.id ?? Math.random(), p);
+  }
+
+  let arr = Array.from(bag.values());
+
+  // If backend returns too much on barcode queries, filter here
+  if (looksBarcode) {
+    const od = (s) => String(s || '').replace(/\D+/g, '');
+    arr = arr.filter(p => {
+      const fields = [p.barcode, p.ean, p.upc].map(od);
+      return fields.some(v => v === digits || v.startsWith(digits) || v.includes(digits));
+    });
+  }
+
+  // Sort: exact -> prefix -> contains -> name closeness
+  const od = (s) => String(s || '').replace(/\D+/g, '');
+  const norm = (s) => String(s || '').toLowerCase();
+  const needle = looksBarcode ? digits : norm(raw);
+
+  arr.sort((a, b) => {
+    const aF = [od(a.barcode), od(a.ean), od(a.upc)];
+    const bF = [od(b.barcode), od(b.ean), od(b.upc)];
+
+    if (looksBarcode) {
+      const aExact = aF.includes(needle);
+      const bExact = bF.includes(needle);
+      if (aExact !== bExact) return bExact - aExact;
+
+      const aStart = aF.some(v => v.startsWith(needle));
+      const bStart = bF.some(v => v.startsWith(needle));
+      if (aStart !== bStart) return bStart - aStart;
+
+      const aCont = aF.some(v => v.includes(needle));
+      const bCont = bF.some(v => v.includes(needle));
+      if (aCont !== bCont) return bCont - aCont;
+    }
+
+    const aName = norm(a.name || a.title || '');
+    const bName = norm(b.name || b.title || '');
+    const ai = aName.indexOf(norm(raw));
+    const bi = bName.indexOf(norm(raw));
+    return (ai === -1) - (bi === -1) || ai - bi;
+  });
+
+  return arr;
 }
 
 async function onDeleteLine(lineIdOrObj) {
@@ -1080,6 +1298,7 @@ async function onDeleteLine(lineIdOrObj) {
         <div style={S.headCell}>Items / Services</div>
         {isGST && <div style={S.headCell}>HSN / SAC</div>}
         <div style={S.headCell}>QTY</div>
+         <div style={S.headCell}>UOM</div>
         <div style={S.headCell}>MRP (₹)</div>
         {isGST && <div style={S.headCell}>DISCOUNT</div>}
         {isGST && <div style={S.headCell}>TAX</div>}
@@ -1127,13 +1346,14 @@ async function onDeleteLine(lineIdOrObj) {
                   value={Number(L.qty ?? 0)}
                   onChange={(e) => onUpdateLine(L.id, { qty: Number(e.target.value || 0) })}
                 />
-                {!!L.sell_uom_id && (
-                  <span style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #E6E9EE', background: '#EEF2FF', fontSize: 12, whiteSpace: 'nowrap' }}>
-                    {uomLabel(L.sell_uom_id)}
-                  </span>
-                )}
+
               </div>
             </div>
+
+            {/* UOM */}
+<div style={S.bodyCell}>
+  {uomLabel(L.sell_uom_id) || '—'}
+</div>
 
             {/* PRICE/ITEM */}
             <div style={S.bodyCell}>
@@ -1231,18 +1451,24 @@ async function onDeleteLine(lineIdOrObj) {
         );
       })}
 
-      {/* add row + scan */}
-      {canEdit && (
-        <div style={{ padding: '6px 8px', borderBottom: '1px solid #F3F4F6', display: 'flex', gap: 10, alignItems: 'center' }}>
-          <div onClick={() => setItemOpen(true)} style={{ ...S.dashedAdd, flex: 1 }}>
-            <Plus size={16}/> Add Item
-          </div>
-          <button style={S.scanBtn} onClick={() => { setItemOpen(true); setBarcode(''); }}>
-            <Barcode size={16}/> Scan Barcode
-          </button>
-        </div>
-      )}
+    {/* add row + scan */}
+{canEdit && (
+  <div style={{ padding: '6px 8px', borderBottom: '1px solid #F3F4F6', display: 'flex', gap: 10, alignItems: 'center' }}>
+    <div
+      onClick={() => { setSearchMode('name'); setItemOpen(true); setItemQ(''); }}
+      style={{ ...S.dashedAdd, flex: 1 }}
+    >
+      <Plus size={16}/> Add Item
+    </div>
 
+    <button
+      style={S.scanBtn}
+      onClick={() => { setSearchMode('barcode'); setItemOpen(true); setItemQ(''); }}
+    >
+      <Barcode size={16}/> Scan Barcode
+    </button>
+  </div>
+)}
       {/* subtotal row */}
       {lines.length > 0 && (
         <div
@@ -1257,7 +1483,7 @@ async function onDeleteLine(lineIdOrObj) {
         >
           <div
             style={{
-              gridColumn: isGST ? '1 / 6' : '1 / 5',
+              gridColumn: isGST ? '1 / 7' : '1 / 6',
               textAlign: 'right',
               fontWeight: 700,
               color: '#374151',
@@ -1781,13 +2007,17 @@ async function onDeleteLine(lineIdOrObj) {
     <div style={{ ...S.modal, width: 1100 }}>
       <div style={{ padding: 12, borderBottom: '1px solid #F3F4F6', display: 'flex', alignItems: 'center', gap: 8 }}>
         <Search size={16}/>
-        <input
-          autoFocus
-          placeholder="Search items (name / sku / barcode)…"
-          value={itemQ}
-          onChange={(e)=>setItemQ(e.target.value)}
-          style={{ ...S.input }}
-        />
+      <input
+  autoFocus
+  placeholder={searchMode === 'name' ? "Search items by name…" : "Scan / type barcode…"}
+  value={itemQ}
+ onChange={(e)=>{
+   const v = e.target.value;
+   setItemQ(searchMode === 'barcode' ? v.replace(/\D+/g, '') : v);
+ }}
+  style={{ ...S.input }}
+  inputMode={searchMode === 'barcode' ? "numeric" : "text"}
+/>
         <div style={{ flex: 1 }} />
         <button style={S.btn} onClick={() => setItemOpen(false)}>
           <XCircle size={16}/> Close
@@ -1799,7 +2029,8 @@ async function onDeleteLine(lineIdOrObj) {
 
         {!itemLoading && (itemResults?.length ? (
           itemResults.map((p) => {
-            const sku  = p.sku || p.barcode || p.shortcut_code || '—';
+             const toDigits = (s) => String(s || '').replace(/\D+/g, '');
+ const bc = toDigits(p.barcode) || toDigits(p.ean) || toDigits(p.upc) || '—';
             const dept =
               p.department_name ||
               (typeof p.department === 'object'
@@ -1826,7 +2057,7 @@ async function onDeleteLine(lineIdOrObj) {
               >
                 <div>
                   <div style={{ fontWeight: 700 }}>{p.name || p.title || 'Item'}</div>
-                  <div style={S.small}>SKU: {sku} • Dept: {dept}</div>
+                  <div style={S.small}>Barcode: {bc} • Dept: {dept}</div>
                 </div>
 
                 <div style={{ fontSize: 13 }}>HSN: <strong>{hsn}</strong></div>
@@ -1881,8 +2112,7 @@ async function onDeleteLine(lineIdOrObj) {
               </div>
               {(v.description || v.sku || v.barcode) && (
                 <div style={{ fontSize: 12, color: '#6B7280' }}>
-                  {v.description ? `${v.description} • ` : ''}
-                  {(v.sku || v.barcode) ? (v.sku || v.barcode) : ''}
+ {v.description ? `${v.description} • ` : ''}{v.barcode || v.ean || v.upc || ''}
                 </div>
               )}
               {(v.price || v.sell_price || v.mrp_inclusive || v.mrp) ? (
@@ -1907,14 +2137,13 @@ async function onDeleteLine(lineIdOrObj) {
               <button
                 style={S.btn}
                 onClick={async () => {
-                  const base = productDetail || selectorProduct || {};
-                  const vId  = v.id;
-                  variantIdRef.current = vId;
-                  setSelectedVariantId(vId);
-                  await onAddItemWithOptions(base, vId, null, null);
-                  setVariantOpen(false);
-                  setItemOpen(false);
-                }}
+   const vId = v.id;
+   variantIdRef.current = vId;
+   setSelectedVariantId(vId);
+   // next step: ask UOM even if there’s only one
+   setVariantOpen(false);
+   setUomOpen(true);
+ }}
               >
                 Select
               </button>
@@ -1947,26 +2176,21 @@ async function onDeleteLine(lineIdOrObj) {
             <div
               key={u.id}
               style={{ padding: 10, border: '1px solid #E6E9EE', borderRadius: 8, marginBottom: 8, cursor: 'pointer' }}
-              onClick={async () => {
-                const uomId = u.id;
-                if (uomId == null) { alert('Invalid UOM: missing id'); return; }
-                setSelectedUomId(uomId);
+            onClick={async () => {
+  const rowId = u.id;
+  const masterId = u.sell_uom_master_id ?? u.sell_uom_id ?? u.uom_id ?? u.unit_id ?? null;
+  if (rowId == null) { alert('Invalid UOM: missing id'); return; }
 
-                const base = productDetail || selectorProduct || {};
- const vId = selectedVariantId; // already set when variant was chosen
-const mrps = collectMrpOptions(base, vId, uomId);
+  setSelectedUomId(rowId);
+  setSelectedUomMasterId(masterId);
 
+  const vId = variantIdRef.current ?? selectedVariantId; // ← use ref as backup
+  const mrps = await getMrpChoices(productDetail.id, vId, masterId ?? rowId);
 
-                if (mrps.length > 1) {
-                  setPriceOptions(mrps);
-                  setUomOpen(false);
-                  setPriceOpen(true);
-                  return;
-                }
-
-               await onAddItemWithOptions(base, vId, uomId, mrps[0] ?? null);
-                setUomOpen(false);
-              }}
+  setPriceOptions(mrps || []);
+  setUomOpen(false);
+  setPriceOpen(true);
+}}
             >
               <div style={{ fontWeight: 700 }}>{u.sell_uom || u.name || u.code || `UOM #${u.id}`}</div>
             </div>

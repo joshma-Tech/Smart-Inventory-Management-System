@@ -50,6 +50,7 @@ module.exports = (sequelize, DataTypes) => {
         { fields: ['department_id'], name: 'idx_products_department' },
         { fields: ['category_id'], name: 'idx_products_category' },
         { fields: ['name', 'brand_id', 'category_id'], name: 'idx_products_dup_soft' },
+        { fields: ['barcode'], name: 'idx_products_barcode' },
       ],
     }
   );
