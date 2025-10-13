@@ -10,7 +10,7 @@ export default defineConfig({
       name: 'customer',
       filename: 'remoteEntry.js',
       exposes: {
-        // create this file when you build the page
+
         './CustomerPage': './src/remote/customer.page.jsx',
       },
       shared: {

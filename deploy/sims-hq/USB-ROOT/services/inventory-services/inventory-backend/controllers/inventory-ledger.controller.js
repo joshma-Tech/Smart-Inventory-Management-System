@@ -28,6 +28,7 @@ if (qs.date_from || qs.date_to) {
 
   // Reason filter
   if (qs.reason) {
+    
     const list = asArr(qs.reason).map(s => s.toUpperCase());
     if (list.length) where.reason_code = { [Op.in]: list };
   }

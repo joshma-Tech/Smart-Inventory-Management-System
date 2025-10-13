@@ -19,7 +19,6 @@ router.get('/export', inventoryMgmtController.exportHistory);
 // Map hierarchy
 router.get('/map', inventoryMgmtController.getMapHierarchy);
 
-
 // inventory-management.routes.js (or similar)
 router.get('/sellable', inventoryMgmtController.getSellable);
 module.exports = router;

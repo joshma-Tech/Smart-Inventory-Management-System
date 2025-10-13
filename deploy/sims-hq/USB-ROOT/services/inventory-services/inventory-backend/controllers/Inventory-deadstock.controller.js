@@ -15,7 +15,7 @@ const {
   InventoryRule,
   InventoryBalance,
 } = require('../models');
-const { bumpVersion } = require('../lib/cache');  
+
 const { Op } = Sequelize;
 
 /* ----------------------- utils ----------------------- */
