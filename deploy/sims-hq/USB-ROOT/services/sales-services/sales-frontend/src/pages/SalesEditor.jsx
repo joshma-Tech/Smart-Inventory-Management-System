@@ -259,8 +259,9 @@ const [payCard, setPayCard] = useState('');
 
   const isGST = (bill?.tax_regime || 'GST') === 'GST';
  // Allow editing unless the bill is finalized
- const s = String(bill?.status || '').toLowerCase();
+const s = String(bill?.status || '').toLowerCase();
 const canEdit = ['quotation', 'unpaid'].includes(s);
+const isPaid = s === 'paid';
  const hasLines = lines.length > 0;
  const paidTotal = useMemo(
   () => (receipts || []).reduce((a, r) => a + Number(r.amount || 0), 0),
@@ -1378,24 +1379,26 @@ async function onDeleteLine(lineIdOrObj) {
     await refetchAll();
   }
 
-  async function onAddReceipt(amount, mode, extra = {}) {
+ async function onAddReceipt(amount, mode, extra = {}) {
+  if (isPaid) return alert('This invoice is already paid. New payments are not allowed.');
   if (!bill?.id) return;
   const amt = Number(amount || 0);
   if (!(amt > 0)) return alert('Enter amount');
 
   await addSalesReceipt(bill.id, {
     amount: amt,
-    payment_mode: String(mode || 'cash').toUpperCase(), // CASH / EFTPOS
+    payment_mode: String(mode || 'cash').toUpperCase(),
     paid_at: new Date().toISOString(),
     ...extra,
   });
   await refetchAll();
 }
-  async function onDeleteReceipt(r) {
-    if (!confirm('Remove this receipt?')) return;
-    await deleteSalesReceipt(bill.id, r.id);
-    await refetchAll();
-  }
+ async function onDeleteReceipt(r) {
+  if (isPaid) return alert('Payments on a PAID invoice cannot be deleted.');
+  if (!confirm('Remove this receipt?')) return;
+  await deleteSalesReceipt(bill.id, r.id);
+  await refetchAll();
+}
 
   function openAddressModal() {
     setAddressForm({
@@ -2043,9 +2046,15 @@ const LiveQtyRail = (
     String(r.payment_mode || '').toUpperCase()}
  </div>
  <div style={{ textAlign: 'right', fontWeight: 700 }}>{INR(r.amount)}</div>
-              <button style={{ ...S.btn, padding: 0, width: 32, height: 32, justifyContent: 'center' }} onClick={() => onDeleteReceipt(r)} title="Delete payment">
-                <Trash2 size={14}/>
-              </button>
+            {!isPaid && (
+  <button
+    style={{ ...S.btn, padding: 0, width: 32, height: 32, justifyContent: 'center' }}
+    onClick={() => onDeleteReceipt(r)}
+    title="Delete payment"
+  >
+    <Trash2 size={14}/>
+  </button>
+)}
             </div>
           ))}
         </div>
@@ -2068,43 +2077,48 @@ const LiveQtyRail = (
           <span style={S.badge}>{isGST ? 'GST' : 'Local (NON_GST)'}</span>
           {bill?.status && <span style={{ marginLeft: 8 }}><StatusBadge value={bill.status} /></span>}
         </div>
-        <div style={S.actions}>
-  <button style={S.btn} onClick={() => refetchAll()}><Settings size={16}/> Refresh</button>
+<div style={S.actions}>
+  <button style={S.btn} onClick={() => refetchAll()}>
+    <Settings size={16}/> Refresh
+  </button>
+
   <button
     style={S.btn}
-    onClick={() => {
-      try { if (bill?.id) exportSalesBill(bill.id); } catch {}
-    }}
+    onClick={() => { try { if (bill?.id) exportSalesBill(bill.id); } catch {} }}
     disabled={!bill?.id}
     title="Export invoice"
   >
     <FileDown size={16}/> Export
   </button>
 
-  <button
-    style={{ ...S.btn, background:'#10B981', color:'#fff', border:'none' }}
-    disabled={!bill?.id || due <= 0}
-    onClick={() => {
-      setPayMode('cash');
-      setPayCash(String(due));
-      setPayCard('');
-      setPayOpen(true);
-    }}
-  >
-    <CreditCard size={16}/> Make Payment
-  </button>
+  {!isPaid && (
+    <>
+      <button
+        style={{ ...S.btn, background:'#10B981', color:'#fff', border:'none' }}
+        disabled={!bill?.id || due <= 0}
+        onClick={() => {
+          setPayMode('cash');
+          setPayCash(String(due));
+          setPayCard('');
+          setPayOpen(true);
+        }}
+      >
+        <CreditCard size={16}/> Make Payment
+      </button>
 
-  <button
-    style={{ ...S.btnPrimary, opacity: hasLines ? 1 : 0.75 }}
-    disabled={!hasLines || !canEdit}
-    onClick={async () => {
-      if (!bill?.bill_date) { alert('Invoice date is required.'); return; }
-      await recomputeSalesBill(bill.id);
-      alert('Saved.');
-    }}
-  >
-    <CheckCircle2 size={16}/> Save
-  </button>
+      <button
+        style={{ ...S.btnPrimary, opacity: hasLines ? 1 : 0.75 }}
+        disabled={!hasLines || !canEdit}
+        onClick={async () => {
+          if (!bill?.bill_date) { alert('Invoice date is required.'); return; }
+          await recomputeSalesBill(bill.id);
+          alert('Saved.');
+        }}
+      >
+        <CheckCircle2 size={16}/> Save
+      </button>
+    </>
+  )}
 </div>
       </div>
 

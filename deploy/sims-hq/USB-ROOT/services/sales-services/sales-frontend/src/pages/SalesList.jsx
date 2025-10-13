@@ -20,12 +20,57 @@ const DATE_PRESETS = [
 function formatDate(d) { if (!d) return '—'; try { return new Date(d).toLocaleDateString(); } catch { return '—'; } }
 function formatINR(n) { if (n == null) return '—'; try { return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(n)); } catch { return String(n); } }
 function makeRangeFromDays(days) { const to = new Date(); const from = new Date(); from.setDate(from.getDate() - (days - 1)); const fmt = (x) => x.toISOString().slice(0,10); return { from: fmt(from), to: fmt(to) }; }
+function isPaidRow(row) {
+  return String(row?.status || '').toLowerCase() === 'paid';
+}
+// helpers available to the whole module
+function pick(obj, keys = []) {
+  for (const k of keys) {
+    const v = k.split('.').reduce((o, p) => (o ? o[p] : undefined), obj);
+    if (v != null && String(v).trim() !== '') return v;
+  }
+  return null;
+}
+
+function displayCustomer(row) {
+  return (
+    pick(row, [
+      'customer_name', 'party_name',
+      'customer.display_name', 'customer.company_name', 'customer.name',
+    ]) || '—'
+  );
+}
+
+function displayBranch(row) {
+  return (
+    pick(row, [
+      'customer_branch_name', 'branch_name',
+      'customer_branch.display_name', 'customer_branch.name', 'branch.name',
+    ]) || null
+  );
+}
+
+function displayShipTo(row) {
+  const street = pick(row, ['ship_to_street', 'ship_to.line1', 'ship_to.address_line1', 'ship_to.street']);
+  const city   = pick(row, ['ship_to_city', 'ship_to.city']);
+  const state  = pick(row, ['ship_to_state', 'ship_to.state', 'ship_to.state_name']);
+  const parts  = [street, city, state].filter(Boolean);
+
+  if (parts.length === 0) {
+    const bStreet = pick(row, ['bill_to_street']);
+    const bCity   = pick(row, ['bill_to_city']);
+    const bState  = pick(row, ['bill_to_state']);
+    const bParts  = [bStreet, bCity, bState].filter(Boolean);
+    if (bParts.length) return bParts.join(', ');
+  }
+  return parts.length ? parts.join(', ') : '—';
+}
 
 function StatusBadge({ value }) {
   const s = String(value || '').toLowerCase();
   const map = {
     draft:     { bg: '#FFF7E6', text: '#D97706' },
-     quotation: { bg: '#FFF7E6', text: '#D97706' },
+    quotation: { bg: '#FFF7E6', text: '#D97706' },
     issued:    { bg: '#ECFDF5', text: '#047857' },
     confirmed: { bg: '#ECFDF5', text: '#047857' },
     paid:      { bg: '#E6FFFA', text: '#0F766E' },
@@ -57,17 +102,43 @@ export default function SalesList() {
   const [rows, setRows] = useState([]);
   const [menuFor, setMenuFor] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(1);
-  const [size] = useState(20);
-  const [total, setTotal] = useState(0);
+const [page, setPage] = useState(1);
+const [size] = useState(20);
+const [total, setTotal] = useState(0);                 // ← add this
+const [stats, setStats] = useState({ quotation: 0, paid: 0 });
 
+// live counters
+const fetchCounters = useCallback(async () => {
+  try {
+    const base = {
+      from: from || undefined,
+      to: to || undefined,
+      q: search || undefined,
+      metrics: 'true',
+      page: 1, size: 1,
+    };
+    const [qRes, pRes] = await Promise.all([
+      listSalesBills({ ...base, status: 'quotation' }),
+      listSalesBills({ ...base, status: 'paid' }),
+    ]);
+    setStats({
+      quotation: Number(qRes?.metrics?.total_count || 0),
+      paid: Number(pRes?.metrics?.total_count || 0),
+    });
+  } catch (e) {
+    console.error('stats fetch failed', e);
+    setStats({ quotation: 0, paid: 0 });
+  }
+}, [from, to, search]);
+
+  useEffect(() => { fetchCounters(); }, [fetchCounters]);
   // custom date popup
   const [customOpen, setCustomOpen] = useState(false);
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
   const dateControlRef = useRef(null);
   const [customPos, setCustomPos] = useState({ left: 0, top: 0, width: 360 });
-
+const openView = (row) => navigate(`${ABS_BASE}/${row.id}`);
   const totalPages = Math.max(1, Math.ceil((total || 0) / size));
 
   const apiParams = useMemo(() => {
@@ -79,9 +150,11 @@ export default function SalesList() {
   const fetchList = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await listSalesBills(apiParams);
+const res = await listSalesBills({ ...apiParams, include: 'customer,branch,shipping' });
       const data = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
       const serverTotal = Number(res?.total ?? (Array.isArray(res) ? res.length : 0));
+      // live counters from the full (unfiltered) page response
+
       const filtered = status === 'open'
         ? data.filter(r => {
             const s = String(r?.status || '').toLowerCase();
@@ -109,6 +182,10 @@ export default function SalesList() {
     setCustomFrom(from || ''); setCustomTo(to || '');
     setCustomOpen(true);
   };
+
+
+
+
 
   useEffect(() => {
     if (preset !== 'custom') {
@@ -184,6 +261,10 @@ export default function SalesList() {
     pager: { display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', padding: 12 },
     // ✅ fixed bad quoting here
     pagerBtn: { padding: '8px 10px', borderRadius: 6, border: '1px solid #E6E9EE', background: '#fff', cursor: 'pointer' },
+    statBar: { display: 'flex', gap: 10, margin: '8px 0 12px 0' },
+statCard: { border: '1px solid #E6E9EE', background: '#fff', borderRadius: 8, padding: '8px 12px', display: 'flex', alignItems: 'baseline', gap: 8 },
+statNum: { fontWeight: 800, fontSize: 16 },
+statLabel: { color: '#6B7280', fontSize: 12 },
   };
 
   return (
@@ -257,6 +338,17 @@ export default function SalesList() {
         </button>
       </div>
 
+{/* live counters */}
+<div style={S.statBar}>
+  <div style={S.statCard}>
+    <span style={S.statNum}>{stats.quotation}</span>
+    <span style={S.statLabel}>Quotations</span>
+  </div>
+  <div style={S.statCard}>
+    <span style={S.statNum}>{stats.paid}</span>
+    <span style={S.statLabel}>Paid Bills</span>
+  </div>
+</div>
       {/* table */}
       <div style={S.tableCard}>
         <div style={S.tableWrap}>
@@ -309,7 +401,13 @@ export default function SalesList() {
                     <tr key={row.id}>
                       <td style={S.td}>{formatDate(row.bill_date || row.invoice_date || row.created_at)}</td>
                       <td style={S.td}>{displayNumber}</td>
-                      <td style={S.td}>{row.customer_name || row.party_name || '—'}</td>
+               <td style={S.td}>
+  <div style={{ fontWeight: 700 }}>{displayCustomer(row)}</div>
+  <div style={{ fontSize: 12, color: '#6B7280', marginTop: 2 }}>
+    {displayBranch(row) ? <>Branch: {displayBranch(row)} • </> : null}
+    Ship To: {displayShipTo(row)}
+  </div>
+</td>
                       <td style={{ ...S.td, textAlign: 'right' }}>{formatINR(row.grand_total || row.net_total)}</td>
                       <td style={S.td}><StatusBadge value={row.status} /></td>
                       <td style={{ ...S.actionCell }}>
@@ -324,9 +422,15 @@ export default function SalesList() {
 
                         {menuFor === row.id && (
                           <div style={S.menu} onClick={(e) => e.stopPropagation()}>
-                            <button style={S.menuItem} onClick={() => openEdit(row)}>
-                              <Pencil size={16} /> Edit
-                            </button>
+                           {isPaidRow(row) ? (
+  <button style={S.menuItem} onClick={() => openView(row)}>
+    <ClipboardList size={16} /> View
+  </button>
+) : (
+  <button style={S.menuItem} onClick={() => openEdit(row)}>
+    <Pencil size={16} /> Edit
+  </button>
+)}
                             <button style={S.menuItem} onClick={() => handleExport(row)}>
                               <FileDown size={16} /> Export
                             </button>
