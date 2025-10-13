@@ -837,6 +837,17 @@ router.get(
   }
 );
 
+// Fulfill a paid sale (greedy pick -> OUT ledgers)
+router.post(
+  '/management/sales/fulfill',
+  authenticate,
+  checkPermission('inventory.management.create'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.post('/inventory/management/sales/fulfill', req.body, fwd(req))
+    );
+  }
+);
 
 
 

@@ -78,28 +78,24 @@ exports.addReceipt = async (req, res) => {
 
   const amount = Number(body.amount);
   const payment_mode = String(body.payment_mode || '').trim().toUpperCase();
-
   if (!payment_mode) return res.status(400).json({ message: 'payment_mode is required' });
   if (!Number.isFinite(amount) || amount <= 0) {
     return res.status(400).json({ message: 'amount must be a positive number' });
   }
 
   await sequelize.transaction(async (t) => {
-    // Lock bill during payment
     const bill = await SalesBill.findByPk(billId, { transaction: t, lock: t.LOCK.UPDATE });
     if (!bill) throw Object.assign(new Error('Bill not found'), { status: 404 });
 
-    if (bill.status === 'quotation') {
-      throw Object.assign(new Error('Cannot take payment for a quotation. Make the bill first.'), { status: 400 });
-    }
+    // block only cancelled
     if (bill.status === 'cancelled') {
       throw Object.assign(new Error('Cannot take payment for a cancelled bill.'), { status: 400 });
     }
 
-    // Optional stock re-check before accepting money
+    // optional stock check
     await assertSufficientStockOrThrow(bill, t);
 
-    // Insert receipt
+    // insert receipt
     const receipt = await SalesReceipt.create({
       bill_id: bill.id,
       payment_mode,
@@ -110,23 +106,21 @@ exports.addReceipt = async (req, res) => {
       created_by_user_id: userId,
     }, { transaction: t });
 
-    // Sync summary + possibly close the bill
+    // recompute + decide status
     const { paid_amount } = await syncPaymentSummary(bill, t);
 
     if (paid_amount >= Number(bill.grand_total || 0)) {
       bill.status = 'paid';
-      bill.paid_at = receipt.paid_at; // when fully covered (first time)
-      await bill.save({ transaction: t });
-    } else if (bill.status !== 'unpaid') {
-      // If bill was paid then a smaller receipt got removed earlier and we're re-adding,
-      // keep status logic consistent (should stay 'unpaid' until covered).
-      bill.status = 'unpaid';
-      await bill.save({ transaction: t });
+      bill.paid_at = receipt.paid_at;
+    } else {
+      // stay a quotation until fully paid
+      bill.status = 'quotation';
+      bill.paid_at = null;
     }
+    await bill.save({ transaction: t });
 
     res.status(201).json({ data: receipt, summary: { paid_amount: bill.paid_amount, status: bill.status } });
-  })
-  .catch(err => {
+  }).catch(err => {
     const code = err.status || 500;
     res.status(code).json({ message: err.message || 'Failed to add receipt' });
   });
@@ -137,7 +131,7 @@ exports.listReceipts = async (req, res) => {
   const billId = req.params.id;
   const rows = await db.SalesReceipt.findAll({
     where: { bill_id: billId },
-    order: [['date','ASC'], ['id','ASC']],
+    order: [['paid_at','ASC'], ['created_at','ASC']],
   });
   res.json({ data: rows });
 };
@@ -155,10 +149,8 @@ exports.removeReceipt = async (req, res) => {
     const bill = await SalesBill.findByPk(billId, { transaction: t, lock: t.LOCK.UPDATE });
     if (!bill) throw Object.assign(new Error('Bill not found'), { status: 404 });
 
-    // Policy: do not allow deleting receipts on fully paid bills
-    if (bill.status === 'paid') {
-      throw Object.assign(new Error('Receipt cannot be deleted on a fully paid bill.'), { status: 400 });
-    }
+    // (optional) if you want to allow undo on paid bills, remove this guard:
+    // if (bill.status === 'paid') throw Object.assign(new Error('Receipt cannot be deleted on a fully paid bill.'), { status: 400 });
 
     const receipt = await SalesReceipt.findByPk(rid, { transaction: t, lock: t.LOCK.UPDATE });
     if (!receipt || receipt.bill_id !== Number(billId)) {
@@ -167,19 +159,16 @@ exports.removeReceipt = async (req, res) => {
 
     await receipt.destroy({ transaction: t });
 
-    // Recompute payment summary
     const { paid_amount } = await syncPaymentSummary(bill, t);
 
-    // If status was paid (not possible due to guard) or becomes unpaid, ensure consistency
     if (paid_amount < Number(bill.grand_total || 0)) {
-      bill.status = 'unpaid';
-      bill.paid_at = null; // no longer fully paid
+      bill.status = 'quotation';   // ← back to quotation
+      bill.paid_at = null;
       await bill.save({ transaction: t });
     }
 
     res.json({ ok: true, summary: { paid_amount: bill.paid_amount, status: bill.status } });
-  })
-  .catch(err => {
+  }).catch(err => {
     const code = err.status || 500;
     res.status(code).json({ message: err.message || 'Failed to remove receipt' });
   });

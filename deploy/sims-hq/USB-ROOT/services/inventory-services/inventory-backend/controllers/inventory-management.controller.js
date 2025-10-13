@@ -660,3 +660,131 @@ exports.getSellable = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 // wire: router.get('/sellable', management.getSellable);
+
+/** POST /inventory/management/sales/fulfill
+ * Body: {
+ *   bill_id, user_id?,
+ *   lines: [ { product_id, variant_id:null|number, qty_nos } ],
+ *   idempotency_key
+ * }
+ * Greedy pick: max-qty shelf first → OUT ledger rows per shelf.
+ */
+exports.fulfillSale = async (req, res, next) => {
+  const scope = 'INV_SALES_FULFILL';
+  try {
+    const { bill_id, user_id = null, idempotency_key, lines = [] } = req.body || {};
+    if (!bill_id) throw Object.assign(new Error('bill_id required'), { status: 400 });
+    if (!Array.isArray(lines) || lines.length === 0) {
+      throw Object.assign(new Error('lines[] required'), { status: 400 });
+    }
+
+    // deterministic fingerprint for idempotency
+    const payloadHash = sha256({
+      bill_id,
+      user_id,
+      lines: lines.map(l => ({
+        product_id: Number(l.product_id),
+        variant_id: l.variant_id == null ? null : Number(l.variant_id),
+        qty_nos: Number(l.qty_nos)
+      }))
+    });
+
+    const t = await sequelize.transaction();
+    try {
+      const idem = await beginIdempotency(scope, idempotency_key, payloadHash, t);
+      if (idem.replay) {
+        const prev = await InventoryLedger.findByPk(idem.row.response_id, { transaction: t });
+        await t.commit();
+        return res.json({ ok: true, idempotent_replay: true, last_ledger: prev || null });
+      }
+
+      const T_BAL = InventoryBalance.getTableName();
+      const posted = [];
+      let lastLedId = null;
+
+      for (const raw of lines) {
+        const product_id = Number(raw.product_id);
+        const variant_id = raw.variant_id == null ? null : Number(raw.variant_id);
+        const need = asDec(raw.qty_nos);
+        if (!product_id || need <= 0) continue;
+
+        // shelves with sellable (NORMAL/on_hand) — greedy by biggest first
+        const [shelves] = await sequelize.query(
+          `
+          SELECT location_id, on_hand_nos
+          FROM ${T_BAL}
+          WHERE product_id = :p
+            AND ${variant_id == null ? 'variant_id IS NULL' : 'variant_id = :v'}
+            AND on_hand_nos > 0
+          ORDER BY on_hand_nos DESC, updatedAt DESC, location_id ASC
+          `,
+          { replacements: { p: product_id, v: variant_id }, transaction: t }
+        );
+
+        let remaining = need;
+        const chunks = [];
+
+        // quick total check
+        const totalAvail = shelves.reduce((s, r) => s + asDec(r.on_hand_nos), 0);
+        if (totalAvail + 1e-9 < remaining) {
+          throw Object.assign(
+            new Error(`Insufficient total sellable for product ${product_id}${variant_id==null?'':':'+variant_id}. Need ${need}, have ${totalAvail}.`),
+            { status: 400 }
+          );
+        }
+
+        for (const row of shelves) {
+          if (remaining <= 0) break;
+          const take = Math.min(remaining, asDec(row.on_hand_nos));
+          if (take <= 0) continue;
+
+          // decrement NORMAL at this shelf
+          await bumpBalance({ product_id, variant_id, location_id: row.location_id, bucket_code: 'NORMAL', delta: -take }, t);
+          await bumpBucket ( { product_id, variant_id, location_id: row.location_id, bucket_code: 'NORMAL', delta: -take }, t);
+
+          // ledger OUT (external)
+          const led = await InventoryLedger.create({
+            product_id,
+            variant_id,
+            qty_signed_nos: -take,
+            movement_type: 'OUT',
+            reason_code: 'ADJUST',            // keep enum unchanged
+            status_flag: 'NORMAL',
+            from_location_id: row.location_id,
+            to_location_id: null,             // external
+            ref_type: 'INVOICE',
+            ref_id: bill_id,
+            sales_invoice_id: bill_id,        // optional, model has field
+            note: `Sale fulfillment for bill ${bill_id}`,
+            user_id,
+            idempotency_key: null,
+            createdAt: Sequelize.literal('CURRENT_TIMESTAMP'),
+          }, { transaction: t });
+
+          lastLedId = led.id;
+          chunks.push({ location_id: row.location_id, picked: take });
+          remaining -= take;
+        }
+
+        posted.push({
+          product_id, variant_id, requested: need, fulfilled: need - remaining, chunks
+        });
+      }
+
+      // save idempotent response pointer (last ledger id is enough)
+      await IdempotencyKey.update(
+        { response_table: InventoryLedger.getTableName(), response_id: lastLedId || 0 },
+        { where: { id: idem.row.id }, transaction: t }
+      );
+
+      await t.commit();
+      return res.json({ ok: true, bill_id, posted });
+    } catch (e) {
+      await t.rollback();
+      if (!e.status) e.status = 500;
+      next(e);
+    }
+  } catch (err) {
+    next(err);
+  }
+};

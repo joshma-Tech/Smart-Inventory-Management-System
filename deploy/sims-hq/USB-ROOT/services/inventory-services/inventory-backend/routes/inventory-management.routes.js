@@ -22,3 +22,6 @@ router.get('/map', inventoryMgmtController.getMapHierarchy);
 // inventory-management.routes.js (or similar)
 router.get('/sellable', inventoryMgmtController.getSellable);
 module.exports = router;
+
+// Fulfill a paid sale (greedy pick -> OUT ledgers)
+router.post('/sales/fulfill', inventoryMgmtController.fulfillSale);

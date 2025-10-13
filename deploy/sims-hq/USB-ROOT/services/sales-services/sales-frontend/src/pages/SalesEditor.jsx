@@ -12,7 +12,7 @@ import {
   addSalesLine, updateSalesLine, deleteSalesLine,
   addSalesCharge, updateSalesCharge, deleteSalesCharge,
   addSalesReceipt, deleteSalesReceipt, exportSalesBill,
-  listSalesLines, listSalesCharges, listSalesReceipts,  getSellable,
+  listSalesLines, listSalesCharges, listSalesReceipts,  getSellable, fulfillSale,
 
   // Catalog
  listProducts, getProduct, listVariants, listUoms, getPricebook, PRODUCT_BASE,
@@ -681,19 +681,23 @@ const invoiceNo = (b) => {
     refreshSellable
   ]);
 
+  useEffect(() => {
+  if (!bill?.id) return;
+  const alreadyPaid = Number(bill?.grand_total || 0) - paidTotal <= 0;
+  if (alreadyPaid) { maybeFulfill(); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [bill?.id]);
 
-  const refetchAll = useCallback(async (idOverride) => {
-  const id = idOverride ?? bill?.id ?? params?.id;
-  if (!id) return;
 
-
-  const { bill: B, lines: L, charges: C, receipts: R } = await fetchAllParts(id);
-
-  setBill(B || null);
-  setLines(L || []);
-  setCharges(C || []);
-  setReceipts(R || []);
-}, [bill?.id, params?.id]);
+ const refetchAll = useCallback(async (idOverride) => {
+   const id = idOverride ?? bill?.id ?? params?.id;
+   if (!id) return;
+   const { bill: B, lines: L, charges: C, receipts: R } = await fetchAllParts(id);
+   setBill(B || null);
+   setLines(L || []);
+   setCharges(C || []);
+   setReceipts(R || []);
+ }, [bill?.id, params?.id]);
 
 useEffect(() => {
   let alive = true;
@@ -724,10 +728,11 @@ useEffect(() => {
   }
 
  async function fetchAllParts(id) {
-  const [H, Ls, Cs] = await Promise.all([
+  const [H, Ls, Cs, Rs] = await Promise.all([
     getSalesBill(id),
     listSalesLines(id).catch(() => null),
     listSalesCharges(id).catch(() => null),
+    listSalesReceipts(id).catch(() => null),
   ]);
 
   const billObj = H?.data ?? H ?? {};
@@ -737,7 +742,8 @@ useEffect(() => {
     lines: normalizeLines(Ls ? pickArr(Ls) : extractLines(billObj)),
     charges: Cs ? pickArr(Cs)
                 : (Array.isArray(billObj?.charges) ? billObj.charges : extractLines(billObj?.charges || {})),
-    receipts: Array.isArray(billObj?.receipts) ? billObj.receipts : [], // lazy-load later
+    receipts: Rs ? pickArr(Rs)
+                 : (Array.isArray(billObj?.receipts) ? billObj.receipts : []),
   };
 }
 async function pasteFromClipboard() {
@@ -752,6 +758,59 @@ async function pasteFromClipboard() {
     alert('Clipboard blocked by the browser. Click the search box and press ⌘V.');
   }
 }
+
+
+// Sum helper
+const sum = (arr, pick = x => x) => (arr || []).reduce((a, b) => a + Number(pick(b) || 0), 0);
+
+// Build payload for /inventory/management/sales/fulfill
+function makeFulfillPayload(billState, lineState) {
+  const grouped = new Map();
+  for (const L of lineState || []) {
+    const pid = Number(L.product_id);
+    if (!pid) continue;
+    const vid = L.variant_id ?? L.product_variant_id ?? null;
+    const key = `${pid}:${vid == null ? 'null' : Number(vid)}`;
+    const qty = Number(L.qty || 0);
+    if (qty <= 0) continue;
+    if (!grouped.has(key)) grouped.set(key, { product_id: pid, variant_id: vid, qty_nos: 0 });
+    grouped.get(key).qty_nos += qty;
+  }
+  return {
+    bill_id: billState.id,
+    idempotency_key: `sale-fulfill:${billState.id}`, // stable → backend idempotency handles repeats
+    user_id: billState?.created_by ?? null,
+    lines: Array.from(grouped.values()),
+  };
+}
+
+// Recompute → reload → if fully paid, call inventory fulfillment
+const maybeFulfill = async () => {
+  if (!bill?.id) return;
+
+  // Always recompute first so totals/due are correct
+  await recomputeSalesBill(bill.id);
+  const { bill: freshBill, lines: freshLines, receipts: freshReceipts } = await fetchAllParts(bill.id);
+  setBill(freshBill); setLines(freshLines); setReceipts(freshReceipts);
+
+  if (!freshLines.length) return; // nothing to fulfill
+
+  const paid = sum(freshReceipts, r => r.amount);
+  const dueNow = Math.max(0, Number(freshBill?.grand_total || 0) - paid);
+  if (dueNow > 0) return;        // not fully paid → skip
+
+  try {
+    await fulfillSale(makeFulfillPayload(freshBill, freshLines));
+    // optional: ensure status reflects reality if your backend doesn't auto-update:
+    // try { await updateSalesBill(freshBill.id, { status: 'paid' }); } catch {}
+    await refetchAll(freshBill.id);  // pull latest + trigger UI lock via canEdit
+    refreshSellable();               // live qty rail/table update
+    alert('Payment captured and stock fulfilled.');
+  } catch (e) {
+    const msg = e?.message || e?.response?.data?.error || 'Inventory fulfillment failed';
+    alert(`${msg}\nThe payment was recorded, but stock was NOT deducted.`);
+  }
+};
   /* ------------- customer picker ------------- */
   useEffect(() => {
     if (!pickCustomerOpen) return;
@@ -1319,13 +1378,19 @@ async function onDeleteLine(lineIdOrObj) {
     await refetchAll();
   }
 
-  async function onAddReceipt(amount) {
-    if (!bill?.id) return;
-    const amt = Number(amount || 0);
-    if (!(amt > 0)) return alert('Enter amount');
-    await addSalesReceipt(bill.id, { amount: amt, date: todayISO() });
-    await refetchAll();
-  }
+  async function onAddReceipt(amount, mode, extra = {}) {
+  if (!bill?.id) return;
+  const amt = Number(amount || 0);
+  if (!(amt > 0)) return alert('Enter amount');
+
+  await addSalesReceipt(bill.id, {
+    amount: amt,
+    payment_mode: String(mode || 'cash').toUpperCase(), // CASH / EFTPOS
+    paid_at: new Date().toISOString(),
+    ...extra,
+  });
+  await refetchAll();
+}
   async function onDeleteReceipt(r) {
     if (!confirm('Remove this receipt?')) return;
     await deleteSalesReceipt(bill.id, r.id);
@@ -1969,8 +2034,15 @@ const LiveQtyRail = (
         <div style={{ display: 'grid', gap: 6 }}>
           {(receipts || []).map((r) => (
             <div key={r.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto 36px', alignItems: 'center', gap: 8 }}>
-              <div className="truncate">On {r.date || r.created_at ? new Date(r.date || r.created_at).toLocaleDateString() : '—'}</div>
-              <div style={{ textAlign: 'right', fontWeight: 700 }}>{INR(r.amount)}</div>
+              <div className="truncate">
+   {r.paid_at ? new Date(r.paid_at).toLocaleString() :
+    r.created_at ? new Date(r.created_at).toLocaleString() : '—'}
+   {" · "}
+   {(String(r.payment_mode || '').toLowerCase() === 'eftpos') ? 'EFTPOS' :
+    (String(r.payment_mode || '').toLowerCase() === 'cash') ? 'Cash' :
+    String(r.payment_mode || '').toUpperCase()}
+ </div>
+ <div style={{ textAlign: 'right', fontWeight: 700 }}>{INR(r.amount)}</div>
               <button style={{ ...S.btn, padding: 0, width: 32, height: 32, justifyContent: 'center' }} onClick={() => onDeleteReceipt(r)} title="Delete payment">
                 <Trash2 size={14}/>
               </button>
@@ -2235,16 +2307,20 @@ const LiveQtyRail = (
         <div style={{ display:'flex', justifyContent:'flex-end', gap:8 }}>
           <button
             style={S.btn}
-            onClick={async () => {
-              const a1 = Number(payMode === 'split' ? (payCash || 0) : (payCash || 0));
-              const a2 = Number(payMode === 'split' ? (payCard || 0) : 0);
-              // Optionally include mode in payload if backend supports it:
-              // await addSalesReceipt(bill.id, { amount: a1, date: todayISO(), mode: 'cash' });
-              // await addSalesReceipt(bill.id, { amount: a2, date: todayISO(), mode: 'eftpos' });
-              if (a1 > 0) await onAddReceipt(a1);
-              if (a2 > 0) await onAddReceipt(a2);
-              setPayOpen(false);
-            }}
+           onClick={async () => {
+  const a1 = Number(payCash || 0);
+  const a2 = Number(payMode === 'split' ? (payCard || 0) : 0);
+
+  if (payMode === 'cash')   await onAddReceipt(a1, 'cash');
+  if (payMode === 'eftpos') await onAddReceipt(a1, 'eftpos');
+  if (payMode === 'split') {
+    if (a1 > 0) await onAddReceipt(a1, 'cash');
+    if (a2 > 0) await onAddReceipt(a2, 'eftpos');
+  }
+
+  setPayOpen(false);
+  await maybeFulfill(); // will deduct stock if fully paid
+}}
           >
             <CheckCircle2 size={16}/> Confirm Payment
           </button>
@@ -2518,46 +2594,47 @@ const LiveQtyRail = (
       </div>
 
       <div style={{ maxHeight: '60vh', overflow: 'auto', padding: 12 }}>
-        {(priceOptions || []).map((p, i) => (
-          <div
-            key={`${p}-${i}`}
-            style={{ padding: 10, border: '1px solid #E6E9EE', borderRadius: 8, marginBottom: 8, cursor: 'pointer', display:'grid', gridTemplateColumns:'1fr auto', alignItems:'center' }}
-            onClick={async () => {
-              await onAddItemWithOptions(productDetail, selectedVariantId, selectedUomId, p);
-              setPriceOpen(false);
-              setItemOpen(false);
-            }}
-          >
-            <div><div style={{ fontWeight: 700 }}>₹{p}</div></div>
-            <div style={{ fontSize: 12, color: '#6B7280' }}>Tap to use</div>
-          </div>
-        ))}
-
-        {/* Optional: custom price */}
-        <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #F3F4F6' }}>
-          <label style={S.small}>Or enter custom MRP</label>
-          <div style={{ display:'grid', gridTemplateColumns:'1fr auto', gap:8, marginTop:6 }}>
-            <input id="custom-price" style={S.input} inputMode="decimal" placeholder="₹" />
-            <button
-              style={S.btn}
+        {(priceOptions || []).map((p, i) => {
+          const val = Number(p);
+          const disabled = !Number.isFinite(val) || val <= 0;
+          return (
+            <div
+              key={`${val}-${i}`}
+              style={{
+                padding: 10,
+                border: '1px solid #E6E9EE',
+                borderRadius: 8,
+                marginBottom: 8,
+                cursor: disabled ? 'not-allowed' : 'pointer',
+                display: 'grid',
+                gridTemplateColumns: '1fr auto',
+                alignItems: 'center',
+                opacity: disabled ? 0.6 : 1,
+              }}
               onClick={async () => {
-                const el = document.getElementById('custom-price');
-                const val = Number((el && el.value) || 0);
-                if (!(val > 0)) return;
-                await onAddItemWithOptions(productDetail, selectedVariantId, selectedUomId, val);
+                if (disabled) return;
+                await onAddItemWithOptions(
+                  productDetail,
+                  (variantIdRef.current ?? selectedVariantId ?? null),
+                  (selectedUomId ?? selectedUomMasterId ?? null),
+                  val
+                );
                 setPriceOpen(false);
                 setItemOpen(false);
               }}
             >
-              <CheckCircle2 size={16}/> Use MRP
-            </button>
-          </div>
-        </div>
+              <div style={{ fontWeight: 700 }}>{INR(val)}</div>
+              <div style={{ fontSize: 12, color: '#6B7280' }}>Tap to use</div>
+            </div>
+          );
+        })}
+        {(!priceOptions || priceOptions.length === 0) && (
+          <div style={{ padding: 12, color: '#6B7280' }}>No prices found.</div>
+        )}
       </div>
     </div>
   </div>
 )}
-
 
 
     </div>

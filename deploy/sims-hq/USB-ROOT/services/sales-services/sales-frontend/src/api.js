@@ -360,6 +360,15 @@ export const exportTransferHistory = (params = {}) =>
 export const getMapHierarchy = (params = {}, opt) =>
   req(`/map`, { base: MANAGEMENT_BASE, params, ...asOpts(opt) });
 
+// --- Inventory › Sales Fulfillment ---
+export const fulfillSale = (body = {}, opt) =>
+  req(`/sales/fulfill`, {
+    base: MANAGEMENT_BASE,          // -> /inventory/management/sales/fulfill
+    method: 'POST',
+    body, 
+    ...asOpts(opt)
+  });
+
 /* ---- Status change / Manual add / Remove damaged ---- */
 export const createStatusChange = (body = {}, opt) =>
   req(``, { base: STATUS_CHANGE_BASE, method: 'POST', body, ...asOpts(opt) });
