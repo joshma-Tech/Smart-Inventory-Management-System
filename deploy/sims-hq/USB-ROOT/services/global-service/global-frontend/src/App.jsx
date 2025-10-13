@@ -9,6 +9,16 @@ import Designations from './pages/designations.jsx';
 import Permissions from './pages/permissions.jsx';
 import PermissionPopup from './system/PermissionPopup.jsx';
 import PurchaseHost from './pages/PurchaseHost.jsx';
+import InventoryLocations from './pages/locations.jsx';
+import InventoryPutAway from './pages/putaway.jsx';
+import InventoryManagement from './pages/inventorymanagement.jsx';
+import InventoryRules from './pages/inventoryrules.jsx';
+import InventoryLedger from './pages/inventoryledger.jsx';
+import ProductInsights from './pages/productinsights.jsx';
+import Company from './pages/company.jsx';
+import Customers from './pages/customer.jsx';
+import Sales from './pages/sales.jsx';
+
 import './index.css';
 
 // Product pages are local wrappers that lazy-load the remote inside themselves
@@ -103,6 +113,16 @@ export default function App() {
 <Route path="/purchase/*" element={<PurchaseHost />} />
 {/* GRN direct wrapper route (must have /* for nested routes inside GrnDashboard) */}
 <Route path="/grn/*" element={<Grn />} />
+
+<Route path="/inventory/settings/locations" element={<InventoryLocations />} />
+<Route path="/inventory/operations/rules" element={<InventoryRules />} /> 
+<Route path="/inventory/operations/putaway" element={<InventoryPutAway />} />
+<Route path="/inventory/operations/management" element={<InventoryManagement />} />
+<Route path="/inventory/operations/ledger" element={<InventoryLedger />} />
+<Route path="/inventory/operations/insights" element={<ProductInsights />} />
+<Route path="/settings/company" element={<Company />} />
+<Route path="/customers" element={<Customers />} />
+<Route path="/sales/*" element={<Sales />} />
 
 {/* Catch-all */}
 <Route path="*" element={<div className="p-4">Not found</div>} />

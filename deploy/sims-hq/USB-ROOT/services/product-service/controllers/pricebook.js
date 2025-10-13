@@ -9,6 +9,18 @@ const {
 } = require('../models');
 const { Op } = Sequelize;
 
+// --- UQC allow-list + normalizer (match uoms.js) ---
+const ALLOWED_UQC = new Set(['NOS', 'KGS', 'MTR', 'DOZ']);
+function normalizeUqc(raw) {
+  if (!raw) return '';
+  const s = String(raw).trim().toUpperCase().replace(/\s+/g, ' ').replace(/\./g, '');
+  if (['PCS','PC','PIECE','PIECES','NOS'].includes(s)) return 'NOS';
+  if (['KG','KGS','KILO','KILOS','KILOGRAM','KILOGRAMS'].includes(s)) return 'KGS';
+  if (['M','MTR','METER','METRE','METERS','METRES'].includes(s)) return 'MTR';
+  if (['DOZ','DOZEN'].includes(s)) return 'DOZ';
+  return ''; // anything else (PACK/CASE/etc.) is rejected
+}
+
 /* ---------- utils ---------- */
 const sendError = (res, s, m, extra = {}) => res.status(s).json({ ok: false, message: m, ...extra });
 const to2 = (n) => Math.round(Number(n) * 100) / 100;
@@ -25,11 +37,12 @@ async function ensureVariantScope(product_id, variant_id, t = null) {
  *  Tries variant row first; falls back to product-level (variant_id = null).
  */
 async function uomExistsForScope(product_id, variant_id, sell_uom, t = null) {
-  const whereVar = { product_id, variant_id: variant_id ?? null, sell_uom };
+  const su = normalizeUqc(sell_uom);
+  const whereVar = { product_id, variant_id: variant_id ?? null, sell_uom: su };
   const varCount = await ProductUom.count({ where: whereVar, transaction: t || undefined });
   if (varCount > 0) return true;
 
-  const whereProd = { product_id, variant_id: null, sell_uom };
+  const whereProd = { product_id, variant_id: null, sell_uom: su };
   const prodCount = await ProductUom.count({ where: whereProd, transaction: t || undefined });
   return prodCount > 0;
 }
@@ -170,14 +183,18 @@ exports.upsertForProduct = async (req, res) => {
     // Expand apply_all if requested
     let expanded = [];
     for (const r of rows) {
-      const sell_uom = String(r.sell_uom || '').trim();
+     const sell_uom = normalizeUqc(r.sell_uom);
+if (!sell_uom || !ALLOWED_UQC.has(sell_uom)) {
+  await t.rollback();
+  return sendError(res, 400, 'sell_uom must be one of: NOS, KGS, MTR, DOZ');
+}
       const baseRow = {
-        sell_uom,
-        mrp_inclusive: isNum(r.mrp_inclusive) ? Number(r.mrp_inclusive) : null,
-        loss_floor_inclusive: isNum(r.loss_floor_inclusive) ? Number(r.loss_floor_inclusive) : null,
-        loss_floor_pct: isNum(r.loss_floor_pct) ? Number(r.loss_floor_pct) : null,
-        is_active: r.is_active == null ? true : !!r.is_active,
-      };
+  sell_uom,
+  mrp_inclusive: isNum(r.mrp_inclusive) ? Number(r.mrp_inclusive) : null,
+  loss_floor_inclusive: isNum(r.loss_floor_inclusive) ? Number(r.loss_floor_inclusive) : null,
+  loss_floor_pct: isNum(r.loss_floor_pct) ? Number(r.loss_floor_pct) : null,
+  is_active: r.is_active == null ? true : !!r.is_active,
+};
 
       if (!sell_uom) {
         await t.rollback();

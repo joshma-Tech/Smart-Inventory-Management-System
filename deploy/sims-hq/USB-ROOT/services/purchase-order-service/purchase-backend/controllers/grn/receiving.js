@@ -61,7 +61,14 @@ exports.list = async (req, res) => {
   // controllers/grn/receiving.js  (inside exports.list)
 const where = {};
 if (req.query.item_id) where.item_id = Number(req.query.item_id);
-if (req.query.status) where.status = String(req.query.status);
+if (req.query.status) {
+  const st = String(req.query.status).trim();
+  if (st.toLowerCase() === 'rejected') {
+    where.status = { [Op.in]: ['Blocked', 'Damaged'] };
+  } else {
+    where.status = st;
+  }
+}
 if (req.query.area_id) where.location_area_id = Number(req.query.area_id);
 
 
@@ -115,92 +122,125 @@ const { count, rows } = await StockInReceiving.findAndCountAll({
  * Idempotently create StockInReceiving rows from GRN lines' accepted_qty.
  * Body (optional): default_area, default_rack_no, default_position_no
  */
+/**
+ * POST /grn/:id/receiving/create-from-grn
+ * Idempotently create StockInReceiving rows from GRN lines' accepted/rejected qty.
+ * Body (optional):
+ *  - default_area, default_rack_no, default_position_no
+ *  - reject_area, reject_rack_no, reject_position_no, reject_status ('Blocked'|'Damaged')
+ *  - override_location (bool)
+ */
 exports.createFromGrn = async (req, res) => {
   const grnId = Number(req.params.id || req.params.grnId || req.params.grn_id || 0);
   const orgId = req.user?.org_id || null;
-  const body = req.body || {};
+  const body  = req.body || {};
 
   await sequelize.transaction(async (t) => {
     const header = await GrnHeader.findByPk(grnId, { transaction: t, lock: t.LOCK.UPDATE });
     if (!header) return res.status(404).json({ message: 'GRN not found' });
-    if (header.status !== 'Received') {
+    if (String(header.status) !== 'Received') {
       return res.status(400).json({ message: 'GRN must be Received before creating receiving stock' });
     }
 
     const lines = await GrnLine.findAll({ where: { grn_id: header.id }, transaction: t });
     if (!lines.length) return res.status(400).json({ message: 'No lines found in GRN' });
 
+    // Defaults for ACCEPTED location
     const default_area_id = await ensureReceivingPoint(orgId, body.default_area, t);
-    const rack = clean(body.default_rack_no);
-    const pos  = clean(body.default_position_no);
+    const rack            = clean(body.default_rack_no);
+    const pos             = clean(body.default_position_no);
+    const override        = asBool(body.override_location);
 
-    const createdOrSkipped = [];
+    // Defaults for REJECTED location
+    const reject_area_id  = await ensureReceivingPoint(orgId, body.reject_area, t);
+    const rejectRack      = clean(body.reject_rack_no);
+    const rejectPos       = clean(body.reject_position_no);
+    const rejectStatus    = ['Damaged', 'Blocked'].includes(String(body.reject_status))
+                              ? String(body.reject_status)
+                              : 'Blocked';
+
+    const results = [];
+
     for (const L of lines) {
-      const qty = toNum(L.accepted_qty, 0);
-      if (qty <= 0) continue;
+      const received = toNum(L.received_qty, 0);
+      const accepted = Math.max(0, toNum(L.accepted_qty, 0));
+      const rejected = Math.max(0, toNum(L.rejected_qty, received - accepted));
 
-      // idempotency: skip if a row already exists for this grn_line_id with status not 'Moved'
-      const existing = await StockInReceiving.findOne({
-        where: { grn_line_id: L.id, status: { [Op.ne]: 'Moved' } },
-        transaction: t,
-        lock: t.LOCK.UPDATE,
-      });
-      const override = asBool(body.override_location); // optional flag
+      // Compute target areas up front so both sections can use them
+      const accAreaId = L.receiving_area_id || default_area_id || header.receiving_area_id || null;
+      const rejAreaId = reject_area_id || accAreaId || null;
 
-if (existing) {
-  const newAreaId = L.receiving_area_id || default_area_id || header.receiving_area_id || null;
-  let changed = false;
+      // ===== ACCEPTED → 'In Receiving' =====
+      if (accepted > 0) {
+        const existAcc = await StockInReceiving.findOne({
+          where: { grn_line_id: L.id, status: 'In Receiving' },
+          transaction: t, lock: t.LOCK.UPDATE,
+        });
 
-  if (newAreaId && (override || !existing.location_area_id)) {
-    existing.location_area_id = newAreaId;
-    changed = true;
-  }
-  if (rack && (override || !existing.rack_no)) {
-    existing.rack_no = rack;
-    changed = true;
-  }
-  if (pos && (override || !existing.position_no)) {
-    existing.position_no = pos;
-    changed = true;
-  }
+        if (existAcc) {
+          if (override || !existAcc.location_area_id) existAcc.location_area_id = accAreaId;
+          if (override || !existAcc.rack_no)          existAcc.rack_no          = rack || null;
+          if (override || !existAcc.position_no)      existAcc.position_no      = pos  || null;
+          existAcc.accepted_qty = accepted;
+          existAcc.updated_at   = now();
+          await existAcc.save({ transaction: t });
+          results.push({ grn_line_id: L.id, id: existAcc.id, updated: true, kind: 'accepted' });
+        } else {
+          const row = await StockInReceiving.create({
+            org_id: orgId,
+            grn_line_id: L.id,
+            item_id: L.item_id || L.variant_id || L.product_id || null,
+            accepted_qty: accepted,
+            location_area_id: accAreaId,
+            rack_no: rack || null,
+            position_no: pos  || null,
+            status: 'In Receiving',
+            notes: null,
+            created_at: now(),
+            updated_at: now(),
+          }, { transaction: t });
+          results.push({ grn_line_id: L.id, id: row.id, created: true, kind: 'accepted' });
+        }
+      }
 
-  if (changed) {
-    existing.updated_at = now();
-    await existing.save({ transaction: t });
-  }
+      // ===== REJECTED → 'Blocked' / 'Damaged' =====
+      if (rejected > 0) {
+        const existRej = await StockInReceiving.findOne({
+          where: { grn_line_id: L.id, status: { [Op.in]: ['Blocked', 'Damaged'] } },
+          transaction: t, lock: t.LOCK.UPDATE,
+        });
 
-  createdOrSkipped.push({
-    grn_line_id: L.id,
-    id: existing.id,
-    updated: !!changed,
-    skipped: !changed
-  });
-  continue;
-}
-
-      
-
-const row = await StockInReceiving.create({
-  org_id: orgId,
-  grn_line_id: L.id,
-  item_id: L.item_id || L.variant_id || L.product_id || null,
-  accepted_qty: qty,
-  location_area_id: L.receiving_area_id || default_area_id || header.receiving_area_id || null,
-  rack_no: rack || null,            // remove L.rack_no
-  position_no: pos || null,         // remove L.position_no
-  status: 'In Receiving',
-  notes: null,
-  created_at: now(),
-  updated_at: now(),
-}, { transaction: t });
-
-      createdOrSkipped.push({ grn_line_id: L.id, created: true, id: row.id });
+        if (existRej) {
+          if (override) existRej.status = rejectStatus;  // allow flipping Blocked <-> Damaged
+          if (override || !existRej.location_area_id) existRej.location_area_id = rejAreaId;
+          if (override || !existRej.rack_no)          existRej.rack_no          = (rejectRack || rack) || null;
+          if (override || !existRej.position_no)      existRej.position_no      = (rejectPos  || pos ) || null;
+          existRej.accepted_qty = rejected;            // reusing column for qty
+          existRej.updated_at   = now();
+          await existRej.save({ transaction: t });
+          results.push({ grn_line_id: L.id, id: existRej.id, updated: true, kind: 'rejected' });
+        } else {
+          const row = await StockInReceiving.create({
+            org_id: orgId,
+            grn_line_id: L.id,
+            item_id: L.item_id || L.variant_id || L.product_id || null,
+            accepted_qty: rejected,
+            location_area_id: rejAreaId,
+            rack_no: (rejectRack || rack) || null,
+            position_no: (rejectPos  || pos ) || null,
+            status: rejectStatus,
+            notes: null,
+            created_at: now(),
+            updated_at: now(),
+          }, { transaction: t });
+          results.push({ grn_line_id: L.id, id: row.id, created: true, kind: 'rejected' });
+        }
+      }
     }
 
-    res.status(201).json({ ok: true, result: createdOrSkipped });
+    return res.status(201).json({ ok: true, result: results });
   });
 };
-
 /**
  * PUT /grn/receiving/:id
  * Edit non-sellable record while status is 'In Receiving' or 'Blocked'.

@@ -49,4 +49,77 @@
       "permissions": ["purchase_orders.view"]
     },  { "path": "/grn", "component": "GrnPage","permissions": ["grn.view"] } 
   ]
-}]
+},
+{
+  "name": "inventory",
+  "displayName": "Inventory",
+  "icon": "boxes",
+  "version": "1.0.0",
+  "remote": "inventory",
+  "routes": [
+    {
+      "path": "/inventory/settings/locations",
+      "component": "SettingsLocationsPage",
+      "permissions": ["inventory.locations.view"]
+    },
+    {
+  "path": "/inventory/operations/putaway",
+  "component": "PutAwayPage",
+  "permissions": ["inventory.putaway.batches.view"]
+},
+{
+  "path": "/inventory/operations/management",
+  "component": "InventoryManagementPage",
+  "permissions": ["inventory.management.view"]
+},
+{
+  "path": "/inventory/operations/rules",
+  "component": "InventoryRulesPage",
+  "permissions": ["inventory.rules.view"]
+},
+{ "path": "/inventory/operations/ledger",  "component": "InventoryLedgerPage",    "permissions": ["inventory.ledger.view"] },
+ { "path": "/inventory/operations/insights", "component": "InventoryInsightsPage",
+      "permissions": ["inventory.product_insights.view"] }
+
+  ]
+
+},
+{
+  "name": "settings",
+  "displayName": "Settings",
+  "description": "Organization configuration",
+  "icon": "settings",
+  "version": "1.0.0",
+  "remote": "settings",
+  "routes": [
+    {
+      "path": "/settings/company",
+      "component": "CompanyPage",
+      "permissions": ["settings.company.view"]
+    }
+  ]
+},
+
+
+  {
+    "name": "customer",
+    "displayName": "Customer Management",
+    "description": "Customers directory & tools",
+    "icon": "users",
+    "version": "1.0.0",
+    "remote": "customer",
+    "routes": [
+      { "path": "/customers", "component": "CustomerPage", "permissions": ["customer.list"] }
+    ]
+  },
+    {
+    "name": "sales",
+    "displayName": "Sales",
+    "icon": "receipt",
+    "version": "1.0.0",
+    "remote": "sales",
+    "routes": [
+      { "path": "/sales", "component": "SalesPage", "permissions": ["sales_bills.view"] }
+    ]
+  }
+]

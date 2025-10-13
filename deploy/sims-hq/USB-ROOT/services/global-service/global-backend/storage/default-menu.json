@@ -27,6 +27,15 @@
   },
 
   {
+    "label": "Customer Management",
+    "icon": "users",
+    "permissions": ["customer.list"],
+    "children": [
+      { "label": "Customers", "route": "/customers", "permissions": ["customer.list"] }
+    ]
+  },
+
+  {
   "label": "Product Management",
   "icon": "box",
   "permissions": ["product.list"],
@@ -50,6 +59,61 @@
       "label": "Goods Receiving",
       "route": "/grn",
       "permissions": ["grn.view"]
+    }
+  ]
+},
+
+{
+  "label": "Inventory",
+  "icon": "boxes",
+  "permissions": ["inventory.view"],
+  "children": [
+    {
+      "label": "Locations",
+      "route": "/inventory/settings/locations",
+      "permissions": ["inventory.locations.view"]
+    },
+
+    {
+  "label": "Put-away",
+  "route": "/inventory/operations/putaway",
+  "permissions": ["inventory.putaway.batches.view"]
+},
+{
+  "label": "Management",
+  "route": "/inventory/operations/management",
+  "permissions": ["inventory.management.view"]
+},
+
+{
+  "label": "Rules",
+  "route": "/inventory/operations/rules",
+  "permissions": ["inventory.rules.view"]
+},
+{ "label": "Ledger",     "route": "/inventory/operations/ledger",   "permissions": ["inventory.ledger.view"] },
+ { "label": "Product Insights", "route": "/inventory/operations/insights",
+      "permissions": ["inventory.product_insights.view"] 
+}
+
+  ]
+},
+  {
+    "label": "Sales",
+    "icon": "receipt",
+    "permissions": ["sales_bills.view"],
+    "children": [
+      { "label": "Sales", "route": "/sales", "permissions": ["sales_bills.view"] }
+    ]
+  },
+{
+  "label": "Settings",
+  "icon": "settings",
+  "permissions": ["settings.company.view"],
+  "children": [
+    {
+      "label": "Company Profile",
+      "route": "/settings/company",
+      "permissions": ["settings.company.view"]
     }
   ]
 }

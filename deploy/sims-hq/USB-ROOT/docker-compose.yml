@@ -2,6 +2,9 @@ version: "3.9"
 
 services:
 
+
+
+
   #Supplier-backend
   supplier-backend:
     container_name: supplier-backend
@@ -63,12 +66,22 @@ services:
       - user-management-service
       - purchase-backend
       - product-service
+      - inventory-backend 
+      - redis
+      - settings-backend
+      - customer-backend
+      - sales-backend
+
     environment:
       - NODE_ENV=development
       - AUTH_SERVICE_URL=http://auth-login-service:3000
       - USER_MGMT_URL=http://user-management-service:3200
       - PURCHASE_URL=http://purchase-backend:3330
       - PRODUCT_URL=http://product-service:3001  
+      - INVENTORY_URL=http://inventory-backend:3340
+      - SETTINGS_URL=http://settings-backend:3221  
+      - CUSTOMER_URL=http://customer-backend:3222 
+      - SALES_URL=http://sales-backend:3223
       - MINIO_ENDPOINT=http://minio:9000
       - MINIO_ACCESS_KEY=sims
       - MINIO_SECRET_KEY=simssecret
@@ -76,8 +89,12 @@ services:
       - MINIO_ASSET_BUCKET=product-assets
       - MINIO_PO_BUCKET=po-attachments
       - MINIO_GRN_BUCKET=grn-uploads
+      - MINIO_INVENTORY_BUCKET=inventory-attachments
+      - MINIO_COMPANY_BUCKET=company-logos
+      - MINIO_CUSTOMER_BUCKET=customer-images
       - MINIO_USE_SSL=false
       - MINIO_REGION=us-east-1
+      - REDIS_URL=redis://redis:6379
     volumes:
       - ./services/api-gateway-service:/app
       - usb-root_setup_env:/app/env
@@ -206,6 +223,7 @@ services:
       - supplier-frontend
       - product-frontend
       - purchase-frontend     
+      - customer-frontend
     networks:
       - sims-network
   
@@ -269,6 +287,213 @@ services:
     networks:
       - sims-network
 
+  inventory-mysql:
+    image: mysql:8.4
+    container_name: inventory-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root9959853311
+      MYSQL_DATABASE: sims_inventory_service    
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: "inventoryservice^9959"
+    ports:
+      - "3317:3306"                               
+    volumes:
+      - inventory-mysql-data:/var/lib/mysql
+    networks:
+      - sims-network
+    
+  inventory-backend:
+    build: ./services/inventory-services/inventory-backend
+    container_name: inventory-backend
+    ports:
+      - "3340:3340"
+    restart: unless-stopped
+    depends_on:
+      - inventory-mysql   # or create a separate inventory-mysql if you prefer
+      - redis
+    volumes:
+      - inventory_env:/app/env
+    environment:                      
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: sims
+      MINIO_SECRET_KEY: simssecret
+      MINIO_INVENTORY_BUCKET: inventory-attachments
+      MINIO_USE_SSL: "false"
+      MINIO_REGION: us-east-1
+      REDIS_URL: redis://redis:6379
+      FRONTEND_PRINT_URL: http://inventory-frontend
+    networks:
+      - sims-network
+
+  inventory-frontend:
+    build: ./services/inventory-services/inventory-frontend
+    container_name: inventory-frontend
+    ports:
+      - "5180:80"     
+    depends_on:
+      - api-gateway-service
+    networks:
+      - sims-network
+
+   # --- SETTINGS MYSQL ---
+  settings-mysql:
+    image: mysql:8.4
+    container_name: settings-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root9959853311
+      MYSQL_DATABASE: sims_settings_service
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: "settingsservice^9959"
+    ports:
+      - "3318:3306"         
+    volumes:
+      - settings-mysql-data:/var/lib/mysql
+    networks:
+      - sims-network
+
+  # --- SETTINGS BACKEND ---
+  settings-backend:
+    container_name: settings-backend
+    build:
+      context: ./services/settings-service/settings-backend
+    ports:
+      - "3221:3221"          # unique & matches EXPOSE + SETTINGS_PORT
+    restart: unless-stopped
+    depends_on:
+      - settings-mysql
+    volumes:
+      - settings_env:/app/env
+    networks:
+      - sims-network
+  
+  settings-frontend:
+    build:
+      context: ./services/settings-service/settings-frontend
+    container_name: settings-frontend
+    ports:
+      - "5181:80"     # host:container
+    depends_on:
+      - api-gateway-service
+    networks:
+      - sims-network
+
+  customer-mysql:
+    image: mysql:8.4
+    container_name: customer-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root9959853311
+      MYSQL_DATABASE: sims_customer_service
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: "customerservice^9959"
+    ports:
+      - "3319:3306"
+    volumes:
+      - customer-mysql-data:/var/lib/mysql
+    networks:
+      - sims-network
+
+  customer-backend:
+    container_name: customer-backend
+    build:
+      context: ./services/customer-services/customer-backend
+    ports:
+      - "3222:3222"
+    restart: unless-stopped
+    depends_on:
+      - customer-mysql
+    volumes:
+      - customer_env:/app/env
+    networks:
+      - sims-network
+
+  # --- CUSTOMER FRONTEND (microfrontend) ---
+  customer-frontend:
+    build: ./services/customer-services/customer-frontend
+    container_name: customer-frontend
+    ports:
+      - "5182:80"
+    depends_on:
+      - api-gateway-service
+    networks:
+      - sims-network
+  sales-mysql:
+    image: mysql:8.4
+    container_name: sales-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root9959853311
+      MYSQL_DATABASE: sims_sales_service
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: "salesservice^9959"
+    ports:
+      - "3320:3306"
+    volumes:
+      - sales-mysql-data:/var/lib/mysql
+    networks:
+      - sims-network
+
+  sales-backend:
+    build:
+      context: ./services/sales-services/sales-backend
+    container_name: sales-backend
+    ports:
+      - "3223:3223"
+    restart: unless-stopped
+    depends_on:
+      - sales-mysql
+      - redis
+    volumes:
+      - sales_env:/app/env
+    environment:
+      REDIS_URL: redis://redis:6379
+    networks:
+      - sims-network
+  
+    # --- SALES FRONTEND (microfrontend) ---
+  sales-frontend:
+    build:
+      context: ./services/sales-services/sales-frontend
+    container_name: sales-frontend
+    ports:
+      - "5183:80"                 # unique host port for Sales UI
+    depends_on:
+      - api-gateway-service
+    networks:
+      - sims-network
+  
+  # --- REDIS (cache) ---
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    command: ["redis-server","--appendonly","yes"]
+    volumes:
+      - redis-data:/data
+    networks:
+      - sims-network
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+    # ports: ["6379:6379"]   # keep commented (not needed)
+
+  # --- RedisInsight (GUI) ---
+  redisinsight:
+    image: redis/redisinsight:latest
+    container_name: redisinsight
+    depends_on:
+      - redis
+    ports:
+      - "5540:5540"
+    networks:
+      - sims-network
+    volumes:
+      - redisinsight-data:/data
+
+
   # --- MINIO (S3-compatible object storage) ---
   minio:
     image: minio/minio@sha256:d249d1fb6966de4d8ad26c04754b545205ff15a62e4fd19ebd0f26fa5baacbc0  # RELEASE.2025-07-23T15-54-02Z  
@@ -300,6 +525,9 @@ services:
       BUCKET2: "product-assets"
       BUCKET3: "po-attachments"
       BUCKET4: "grn-uploads"  
+      BUCKET5: "inventory-attachments"
+      BUCKET6: "company-logos"  
+      BUCKET7: "customer-images"
     entrypoint:
       - /bin/sh
       - -c
@@ -323,13 +551,18 @@ services:
         mc mb --ignore-existing local/"$$BUCKET2" || true
         mc mb --ignore-existing local/"$$BUCKET3" || true
         mc mb --ignore-existing local/"$$BUCKET4" || true 
+        mc mb --ignore-existing local/"$$BUCKET5" || true
+        mc mb --ignore-existing local/"$$BUCKET6" || true
+        mc mb --ignore-existing local/"$$BUCKET7" || true
 
         echo "🧩 enabling versioning…"
         mc version enable local/"$$BUCKET" || true
         mc version enable local/"$$BUCKET2" || true
         mc version enable local/"$$BUCKET3" || true
         mc version enable local/"$$BUCKET4" || true 
-        
+        mc version enable local/"$$BUCKET5" || true
+        mc version enable local/"$$BUCKET6" || true
+        mc version enable local/"$$BUCKET7" || true
         echo "✅ init done."
     networks:
       - sims-network
@@ -346,17 +579,33 @@ volumes:
     external: true   
   purchase_env:
     external: true
+  settings_env:
+    external: true
   global_env: {}   
 
   supplier_env:               
     external: true
+  inventory_env:
+    external: true
+  customer_env:
+    external: true
+  sales_env:
+    external: true
+  redis-data:
+  redisinsight-data: {}   
+
+
   minio-data:   
-   driver: local
+    driver: local
  #database voulme folders
   user-mysql-data:
   product-mysql-data:
   purchase-mysql-data:
   supplier-mysql-data:
+  inventory-mysql-data:
+  settings-mysql-data:
+  customer-mysql-data:
+  sales-mysql-data:
 
 
 networks:

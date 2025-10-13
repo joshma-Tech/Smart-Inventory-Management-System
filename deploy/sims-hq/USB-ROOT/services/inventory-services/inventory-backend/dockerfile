@@ -1,0 +1,29 @@
+# services/inventory-services/inventory-backend/dockerfile
+FROM node:20-bookworm
+
+# 1) don’t download Puppeteer’s bundled Chromium
+ENV PUPPETEER_SKIP_DOWNLOAD=1
+
+# 2) where Chromium will be (Puppeteer will use this)
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+ENV CHROMIUM_PATH=/usr/bin/chromium
+
+WORKDIR /app
+
+# deps first
+COPY package*.json ./
+RUN npm install
+
+# app source
+COPY . .
+
+# 3) install Chromium + libs (arm64 via apt) using your script
+COPY docker/install-chromium-deps.sh /app/docker/install-chromium-deps.sh
+RUN chmod +x /app/docker/install-chromium-deps.sh && /app/docker/install-chromium-deps.sh
+
+# entrypoint
+COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+RUN dos2unix /app/docker-entrypoint.sh && chmod +x /app/docker-entrypoint.sh
+
+EXPOSE 3340
+ENTRYPOINT ["/app/docker-entrypoint.sh"]

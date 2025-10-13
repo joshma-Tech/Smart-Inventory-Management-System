@@ -73,12 +73,23 @@ async function lookupGstRate(hsn_code, onDate = new Date()) {
 // ---------- controllers ----------
 exports.list = async (req, res) => {
   try {
-    const { q, brand_id, category_id, department_id } = req.query;
+    const { q, brand_id, category_id, department_id, barcode } = req.query; // ⬅️ include barcode
     const where = {};
-    if (q) where.name = { [Op.like]: `%${q}%` };
-    if (brand_id) where.brand_id = brand_id;
-    if (category_id) where.category_id = category_id;
-    if (department_id) where.department_id = department_id;
+
+    // 🔒 If barcode is present, ONLY filter by product.barcode (exact or prefix)
+    if (barcode && String(barcode).trim() !== '') {
+      const code = String(barcode).trim();
+      where[Op.or] = [
+        { barcode: code },
+        { barcode: { [Op.like]: `${code}%` } },
+      ];
+    } else {
+      // normal name/filters path
+      if (q) where.name = { [Op.like]: `%${q}%` };
+      if (brand_id) where.brand_id = brand_id;
+      if (category_id) where.category_id = category_id;
+      if (department_id) where.department_id = department_id;
+    }
 
     const rows = await Product.findAll({
       where,
@@ -93,10 +104,8 @@ exports.list = async (req, res) => {
       const j = r.toJSON();
       return {
         ...j,
-        // helpful for UIs that prefer names
         category_name: j.category?.name ?? null,
         department_name: j.department?.name ?? null,
-        // if you want array form on the list too:
         department_names: j.department?.name ? [j.department.name] : [],
       };
     });
@@ -107,7 +116,6 @@ exports.list = async (req, res) => {
     sendError(res, 500, 'Failed to list products');
   }
 };
-
 exports.get = async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
