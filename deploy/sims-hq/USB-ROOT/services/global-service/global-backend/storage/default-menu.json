@@ -1,10 +1,10 @@
 [
-  {
-    "label": "Dashboard",
-    "icon": "dashboard",
-    "route": "/dashboard",
-    "permissions": ["dashboard.view"]
-  },
+{
+  "label": "Dashboard",
+  "icon": "dashboard",
+  "route": "/dashboard",
+  "permissions": ["sales_bills.view"]
+},
   {
     "label": "User Management",
     "icon": "users",
