@@ -1,8 +1,16 @@
 // src/pages/Dashboard.jsx
 import React from 'react';
+// at top of Dashboard.jsx (below other imports)
 import {
-  Users, Truck, Package, DollarSign, ShoppingCart, Boxes, AlertTriangle,
-  TrendingUp, CheckCircle, CalendarDays, CalendarClock
+  getCustomerCount, getSupplierCount, getProductCount,
+  getSalesPaidMetrics, getSalesPaidSeries,
+  getGrnReceivedMetrics, getGrnReceivedSeries,
+  getToplineInsights, getWarehouseStats,
+} from '../api';
+
+import {
+  Users, Truck, Package, DollarSign, Boxes, AlertTriangle,
+  TrendingUp, CheckCircle, CalendarDays, CalendarClock, ShoppingCart
 } from 'lucide-react';
 
 // charts (same style as your InventoryInsights page)
@@ -151,51 +159,19 @@ const useResponsive = () => {
   return { lg };
 };
 
+
+
 /* ------------------ dummy data (wire to API later) ------------------ */
 const topKPIs = [
   { label: 'Total customer', value: 1, color: '#B91C1C', Icon: Users },
   { label: 'Total Suppliers', value: 1, color: '#16A34A', Icon: Truck },
    { label: 'Total products', value: 0, color: '#7C3AED', Icon: Boxes },
-  { label: 'Total sells', value: '19,000.00', color: '#0284C7', Icon: DollarSign },
+{ label: 'Total sells', value: 0, color: '#0284C7', Icon: DollarSign },
   { label: 'Total purchase', value: '191,845.00', color: '#374151', Icon: ShoppingCart },
 ];
 
-const salesLine = {
-  labels: ['01', '02', '03', '04', '05', '06', '07'],
-  datasets: [{
-    label: 'Sales',
-    data: [1200, 800, 1600, 900, 1400, 1100, 1700],
-    borderColor: '#1e3a8a',
-    backgroundColor: 'rgba(30,58,138,.12)',
-    tension: .35,
-    fill: true,
-  }],
-};
 
-const purchaseBars = {
-  labels: ['01', '02', '03', '04', '05', '06', '07'],
-  datasets: [{
-    label: 'POs',
-    data: [1, 3, 2, 1, 4, 2, 3],
-    backgroundColor: '#0ea5e9',
-    borderRadius: 8,
-    // thicker bars
-    barThickness: 66,
-    maxBarThickness: 56,
-    // use more of the category slot
-    barPercentage: 0.95,
-    categoryPercentage: 1.5,
-  }],
-};
 
-const inventoryDoughnut = {
-  labels: ['Sellable', 'Damaged', 'Dead', 'Other'],
-  datasets: [{
-    data: [920, 60, 20, 40],
-    backgroundColor: ['#16a34a', '#f59e0b', '#ef4444', '#64748b'],
-    borderWidth: 1,
-  }],
-};
 
 const deadStockRows = [
   { id: 'P1689942673', name: 'Intel Core i5-10400 Processor', qty: 0, days: 27 },
@@ -218,122 +194,238 @@ const recent = [
 const sellableQty = 920;
 const nonSellableQty = 60 + 20 + 40; // damaged + dead + other
 
-const inventoryBarsSimple = {
-  labels: ['Sellable qty', 'Non-sellable qty'],
-  datasets: [{
-    label: 'Qty',
-    data: [sellableQty, nonSellableQty],
-    backgroundColor: ['#16a34a', '#ef4444'],
-    borderRadius: 10,
-    barThickness: 40,
-    maxBarThickness: 40,
-  }],
-};
 
-// side KPI chips shown next to the chart
-const inventorySideKPIs = [
-  { label: 'Sold (LT)',          value: '200',                 color: '#0EA5E9', Icon: TrendingUp }, // blue
-  { label: 'Scrapped (LT)',      value: '15',                  color: '#F59E0B', Icon: AlertTriangle }, // amber
-  { label: 'Sellable qty',       value: String(sellableQty),   color: '#10B981', Icon: Boxes }, // green
-  { label: 'Non-sellable qty',   value: String(nonSellableQty),color: '#EF4444', Icon: Package }, // red
-];
-
-// keep this near your other inventory data
-const inventoryDoughnutTwo = {
-  labels: ['Sellable qty', 'Non-sellable qty'],
-  datasets: [{
-    data: [sellableQty, nonSellableQty],
-    backgroundColor: ['#16a34a', '#ef4444'],
-    borderWidth: 1,
-  }],
-  
-};
-// simple pyramid (top → bottom). widths just create the pyramid shape.
-const warehousePyramid = [
-  { label: 'Floors',  value: 3,   color: '#14b8a6', width: '32%' }, // teal
-  { label: 'Zones',   value: 12,  color: '#f59e0b', width: '55%' }, // amber
-  { label: 'Racks',   value: 48,  color: '#f97316', width: '78%' }, // orange
-  { label: 'Shelves', value: 320, color: '#6b7280', width: '100%' }, // slate
-];
 
 /* --------------------------------- page --------------------------------- */
 export default function Dashboard() {
+
 const { lg } = useResponsive();          // ← add this
+
+const [customerCount, setCustomerCount] = React.useState(null);
+const [supplierCount, setSupplierCount] = React.useState(null);
+const [productCount, setProductCount] = React.useState(null);
+  const [salesPaid, setSalesPaid]     = React.useState(0);  // all-time paid
+  const [salesToday, setSalesToday]   = React.useState(0);
+  const [salesMonth, setSalesMonth]   = React.useState(0);
+const [seriesToday, setSeriesToday] = React.useState({ labels: [], values: [] });
+const [seriesMonth, setSeriesMonth] = React.useState({ labels: [], values: [] });
+const [topline, setTopline] = React.useState({ sellable: 0, damaged: 0, netSold: 0, scrapped: 0 });
+
+const [warehouseStats, setWarehouseStats] = React.useState({ FLOOR: 0, ZONE: 0, RACK: 0, SHELF: 0 });
+
+const warehousePyramid = React.useMemo(() => {
+  const total = Math.max(warehouseStats.SHELF || 1, 1);
+  return [
+    { label: 'Floors',  value: warehouseStats.FLOOR,  color: '#14b8a6', width: '32%' },
+    { label: 'Zones',   value: warehouseStats.ZONE,   color: '#f59e0b', width: '55%' },
+    { label: 'Racks',   value: warehouseStats.RACK,   color: '#f97316', width: '78%' },
+    { label: 'Shelves', value: warehouseStats.SHELF,  color: '#6b7280', width: '100%' },
+  ];
+}, [warehouseStats]);
+
+
+React.useEffect(() => {
+  getToplineInsights().then(d => {
+    setTopline({
+      sellable: d.sellable_qty_total ?? 0,
+      damaged: d.damaged_qty_total ?? 0,
+      netSold: d.net_sold_lifetime ?? 0,
+      scrapped: d.scrapped_lifetime ?? 0,
+    });
+  }).catch(() => {
+    setTopline({ sellable: 0, damaged: 0, netSold: 0, scrapped: 0 });
+    setWarehouseStats({ FLOOR: 0, ZONE: 0, RACK: 0, SHELF: 0 });
+  });
+}, []);
+
+// KPIs that depend on topline
+const inventorySideKPIs = React.useMemo(() => ([
+  { label: 'Sold (LT)',     value: topline.netSold,  color: '#0EA5E9', Icon: TrendingUp },
+  { label: 'Scrapped (LT)', value: topline.scrapped, color: '#F59E0B', Icon: AlertTriangle },
+  { label: 'Sellable qty',  value: topline.sellable, color: '#10B981', Icon: Boxes },
+  { label: 'Damaged qty',   value: topline.damaged,  color: '#EF4444', Icon: Package },
+]), [topline]);
+
+// Donut that depends on topline
+const inventoryDoughnutTwo = React.useMemo(() => ({
+  labels: ['Sellable qty', 'Damaged qty'],
+  datasets: [{
+    data: [topline.sellable, topline.damaged],
+    backgroundColor: ['#16a34a', '#ef4444'],
+    borderWidth: 1,
+  }],
+}), [topline]);
+
+// GRN (received) metrics/series
+const [grnRecvToday, setGrnRecvToday]     = React.useState(0);
+const [grnRecvMonth, setGrnRecvMonth]     = React.useState(0);
+const [grnRecvUpcoming7, setGrnRecvUpcoming7] = React.useState(0);
+const [grnSeriesMonth, setGrnSeriesMonth] = React.useState({ labels: [], values: [] });
+
+
+
+const grnBars = React.useMemo(() => ({
+  labels: grnSeriesMonth?.labels || [],
+  datasets: [{
+    label: 'GRNs received (this month)',
+    data: (grnSeriesMonth?.values || []).map(Number),
+    backgroundColor: '#f5e20bff',
+    borderRadius: 8,
+    barThickness: 66,
+    maxBarThickness: 56,
+    barPercentage: 0.95,
+    categoryPercentage: 1.5,
+  }],
+}), [grnSeriesMonth]);
+
+  const fmtMoney = (n) =>
+    (typeof n === 'number' ? n : Number(n || 0))
+      .toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+React.useEffect(() => {
+  const ac = new AbortController();
+  Promise.all([
+    getCustomerCount({}, { signal: ac.signal }),
+    getSupplierCount({}, { signal: ac.signal }),
+    getProductCount({}, { signal: ac.signal }),
+    getSalesPaidMetrics({}, { signal: ac.signal }),
+    getSalesPaidSeries({}, { signal: ac.signal }),
+    getGrnReceivedMetrics({}, { signal: ac.signal }),
+    getGrnReceivedSeries({}, { signal: ac.signal }),
+    getWarehouseStats({}, { signal: ac.signal }),
+  ])
+ .then(([cust, supp, prods, sales, sers, grnMets, grnSers, whStats]) => {
+    // existing sales / counts
+    setCustomerCount(cust?.total ?? 0);
+    setSupplierCount(supp?.total ?? 0);
+    setProductCount(prods?.total ?? 0);
+    setWarehouseStats(whStats || { FLOOR: 0, ZONE: 0, RACK: 0, SHELF: 0 });
+
+    const asNum = (x) => Number((x && typeof x === 'object' ? x.value : x) ?? 0);
+
+    const d = sales || {};
+    setSalesPaid(  asNum(d.total_paid ?? d.total) );
+    setSalesToday( asNum(d.today_paid ?? d.today) );
+    setSalesMonth( asNum(d.month_paid ?? d.month) );
+
+    const t = sers?.today || { labels: [], values: [] };
+    const m = sers?.month || { labels: [], values: [] };
+    setSeriesToday({ labels: t.labels || [], values: (t.values || []).map(Number) });
+    setSeriesMonth({ labels: m.labels || [], values: (m.values || []).map(Number) });
+
+    // GRN received metrics (expecting keys: receivedToday/received_today, upcoming_7d, month?)
+    const gm = grnMets?.data || grnMets || {};
+    setGrnRecvToday(Number(gm.received_today ?? gm.receivedToday ?? 0));
+    setGrnRecvUpcoming7(Number(gm.upcoming_7d ?? gm.upcoming7 ?? 0));
+    // if backend returns monthly received count, map it; else 0
+    setGrnRecvMonth(Number(gm.received_month ?? gm.month_received ?? 0));
+
+    // GRN series (month)
+    const gmnth = grnSers?.month || { labels: [], values: [] };
+    setGrnSeriesMonth({ labels: gmnth.labels || [], values: (gmnth.values || []).map(Number) });
+  
+  })
+  .catch(() => {
+    // existing fallbacks
+    setCustomerCount(0);
+    setSupplierCount(0);
+    setProductCount(0);
+    setSalesPaid(0);
+    setSalesToday(0);
+    setSalesMonth(0);
+
+
+  
+     setGrnRecvToday(0);
+     setGrnRecvMonth(0);
+     setGrnRecvUpcoming7(0);
+     setGrnSeriesMonth({ labels: [], values: [] });
+  });
+
+  return () => ac.abort();
+}, []);
+
+
   const gridKPI = lg ? S['@lg'].kpiGrid : S.kpiGrid;
   const gridRow2 = lg ? S['@lg'].row2 : S.row2;
   const grid3 = lg ? S['@lg'].grid3 : S.grid3;
+
+// Build chart data from state, safely
+const salesLineData = React.useMemo(() => ({
+  labels: seriesMonth?.labels || [],
+  datasets: [{
+    label: 'This month (paid)',
+    data: (seriesMonth?.values || []).map(Number),
+    borderColor: '#1e3a8a',
+    backgroundColor: 'rgba(30,58,138,.12)',
+    tension: .35,
+    fill: true,
+  }],
+}), [seriesMonth]);
+
 
   return (
     <div style={S.page}>
       <h1 style={{ fontSize: 22, fontWeight: 800 }}>Welcome to Inventory !</h1>
 
-      {/* KPI tiles */}
-      <div style={gridKPI}>
-        {topKPIs.map(({ label, value, color, Icon }) => (
-          <div key={label} style={{ ...S.kpi, background: color }}>
-            <div style={S.kpiLeft}>
-              <div style={S.kpiLabel}>{label}</div>
-              <div style={S.kpiValue}>{value}</div>
-            </div>
-            <div style={S.kpiIconWrap}><Icon size={40} color="#fff" /></div>
-          </div>
-        ))}
+   <div style={gridKPI}>
+  {topKPIs.map(({ label, value, color, Icon }) => {
+ const displayValue =
+  label === 'Total customer' ? (customerCount ?? '—')
+  : label === 'Total Suppliers' ? (supplierCount ?? '—')
+  : label === 'Total products' ? (productCount ?? '—')
+  : label === 'Total sells' ? ` ${fmtMoney(salesPaid)}`
+  : value;
+    return (
+      <div key={label} style={{ ...S.kpi, background: color }}>
+        <div style={S.kpiLeft}>
+          <div style={S.kpiLabel}>{label}</div>
+          <div style={S.kpiValue}>{displayValue}</div>
+        </div>
+        <div style={S.kpiIconWrap}><Icon size={40} color="#fff" /></div>
       </div>
+    );
+  })}
+</div>
 
-              {/* PO quick tiles (3 in a row, above the PO chart) */}
+             
+{/* GRN Received quick tiles */}
 <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 12 }}>
-  <div style={{ ...S.pill, background: '#0EA5E9' }}>
+  <div style={{ ...S.pill, background: '#10B981' }}>
     <div style={S.pillRow}>
       <div>
-        <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>POs confirmed today</div>
-        <div style={{ fontSize: 13 }}>Count: —</div>
+        <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>GRNs received today</div>
+        <div style={{ fontSize: 13 }}>Count: {grnRecvToday}</div>
       </div>
       <div style={S.pillIconWrap}><CheckCircle size={34} color="#fff" /></div>
     </div>
   </div>
-
-  <div style={{ ...S.pill, background: '#1D4ED8' }}>
+  <div style={{ ...S.pill, background: '#059669' }}>
     <div style={S.pillRow}>
       <div>
-        <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>POs confirmed (month)</div>
-        <div style={{ fontSize: 13 }}>Count: —</div>
+        <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>GRNs received (month)</div>
+       <div style={{ fontSize: 13 }}>Count: {grnRecvMonth}</div>
       </div>
       <div style={S.pillIconWrap}><CalendarDays size={34} color="#fff" /></div>
     </div>
   </div>
-
-  <div style={{ ...S.pill, background: '#F59E0B' }}>
+  <div style={{ ...S.pill, background: '#34D399' }}>
     <div style={S.pillRow}>
       <div>
-        <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>Upcoming POs</div>
-        <div style={{ fontSize: 13 }}>Next 7 days: —</div>
+        <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>Upcoming receipts</div>
+        <div style={{ fontSize: 13 }}>Next 7 days: {grnRecvUpcoming7}</div>
       </div>
       <div style={S.pillIconWrap}><CalendarClock size={34} color="#fff" /></div>
     </div>
   </div>
 </div>
-      {/* Today / Monthly bars */}
-<div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0,1fr))', gap: 12 }}>
-  <div style={{ ...S.pill, background: '#064E3B' }}>
-    <div style={S.pillRow}>
-      <div>
-        <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>Today</div>
-        <div style={{ fontSize: 13 }}>Sell: —</div>
-      </div>
-      <div style={S.pillIconWrap}><TrendingUp size={34} color="#fff" /></div>
-    </div>
-  </div>
 
-  <div style={{ ...S.pill, background: '#22C55E' }}>
-    <div style={S.pillRow}>
-      <div>
-        <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>Monthly</div>
-        <div style={{ fontSize: 13 }}>Sell: 19,000.00</div>
-      </div>
-      <div style={S.pillIconWrap}><DollarSign size={34} color="#fff" /></div>
-    </div>
-  </div>
-</div>
+
+
+
+
+
+
 
       {/* Charts */}
       <div style={grid3}>
@@ -342,7 +434,7 @@ const { lg } = useResponsive();          // ← add this
           <div style={S.cardBody}>
             <div style={{ width: '100%', height: 220 }}>
               <LineChartJS
-                data={salesLine}
+                data={salesLineData}
                 options={{
                   responsive: true,
                   maintainAspectRatio: false,
@@ -355,37 +447,30 @@ const { lg } = useResponsive();          // ← add this
         </div>
 
 
-
-
-      <div style={S.card}>
-  <div style={S.cardHead}><ShoppingCart size={16} /> Purchase Orders · today & month</div>
+{/* GRNs received · this month */}
+<div style={S.card}>
+  <div style={S.cardHead}><Package size={16} /> GRNs received · this month</div>
   <div style={S.cardBody}>
     <div style={{ width: '100%', height: 300 }}>
       <BarChartJS
-        data={purchaseBars}
+        data={grnBars}
         options={{
           responsive: true,
           maintainAspectRatio: false,
           layout: { padding: 8 },
-          plugins: {
-            legend: { display: false },
-            tooltip: { bodyFont: { size: 14 }, titleFont: { size: 14 } },
-          },
+          plugins: { legend: { display: false } },
           scales: {
-            x: {
-              grid: { display: false },
-              ticks: { font: { size: 14 }, padding: 8 },
-            },
-            y: {
-              beginAtZero: true,
-              ticks: { stepSize: 1, font: { size: 14 }, padding: 8 },
-            },
+            x: { grid: { display: false }, ticks: { font: { size: 14 }, padding: 8 } },
+            y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 14 }, padding: 8 } },
           },
         }}
       />
     </div>
   </div>
 </div>
+
+
+
 
 {/* Inventory row: [chips] [donut] [pyramid] */}
 <div style={S.invRow}>

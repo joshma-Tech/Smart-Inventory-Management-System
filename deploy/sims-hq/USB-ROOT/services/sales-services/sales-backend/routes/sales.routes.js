@@ -11,6 +11,8 @@ const Receipts = require('../controllers/sales/receipts');
 
 // ───────────────────────── VIEW / EXPORT ─────────────────────────
 router.get('/', Header.list);                    // list with filters (status/date/search)
++router.get('/metrics/paid', Header.metricsPaid);
+router.get('/metrics/paid-series', Header.metricsPaidSeries);
 router.get('/export', Header.exportList);        // export filtered list (CSV/PDF)
 router.get('/:id', Header.getOne);               // full bill (optionally include lines/charges/receipts)
 router.get('/:id/export', Header.exportOne);     // export single bill

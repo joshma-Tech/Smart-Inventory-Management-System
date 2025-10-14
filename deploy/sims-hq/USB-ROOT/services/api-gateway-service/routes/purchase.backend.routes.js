@@ -486,9 +486,55 @@ router.post(
   }
 );
 
+// METRICS / SERIES (confirmed POs)
+router.get(
+  '/purchase-orders/metrics/confirmed',
+  authenticate,
+  checkPermission('purchase_orders.view'),
+  async (req, res) => {
+   await handle(res, () =>
+     client.get('/purchase/metrics/confirmed', { ...fwd(req), params: req.query })
+   );
+  }
+);
+
+
+router.get(
+  '/purchase-orders/series/confirmed',
+  authenticate,
+  checkPermission('purchase_orders.view'),
+  async (req, res) => {
+
+  await handle(res, () =>
+     client.get('/purchase/series/confirmed', { ...fwd(req), params: req.query })
+   );
+  }
+);
 
 
 
+// ---------------- GRN: Received metrics/series ----------------
+router.get(
+  '/grn/metrics/received',
+  authenticate,
+  checkPermission('grn.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/grn/metrics/received', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+router.get(
+  '/grn/series/received',
+  authenticate,
+  checkPermission('grn.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/grn/series/received', { ...fwd(req), params: req.query })
+    );
+  }
+);
 
 
 

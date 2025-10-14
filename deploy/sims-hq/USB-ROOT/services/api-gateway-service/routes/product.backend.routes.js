@@ -84,4 +84,22 @@ router.get('/colors',        authenticate, (req,res)=>forward(req,res,'get',  '/
 router.post('/colors',       authenticate, (req,res)=>forward(req,res,'post', '/colors'));
 router.put('/colors/:id',    authenticate, (req,res)=>forward(req,res,'put',  `/colors/${req.params.id}`));
 router.delete('/colors/:id', authenticate, (req,res)=>forward(req,res,'delete',`/colors/${req.params.id}`));
+
+// COUNT (total products)
+router.get(
+  '/products/count',
+  authenticate,
+  checkPermission('product.list'), // or whatever you used for listing
+  async (req, res) => {
+    try {
+      const r = await client.get('/products/count', { ...fwd(req), params: req.query });
+      res.status(r.status).json(r.data);
+    } catch (e) {
+      res
+        .status(e.response?.status || 500)
+        .json(e.response?.data || { error: e.message });
+    }
+  }
+);
+
 export default router;

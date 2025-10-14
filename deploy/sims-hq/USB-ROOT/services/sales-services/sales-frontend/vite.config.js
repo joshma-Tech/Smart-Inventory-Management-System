@@ -88,6 +88,11 @@ export default defineConfig({
         target: 'http://localhost:40001',
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api\/settings\/media-logo/, '/settings/media-logo'),
+      },            
+      '/api/supplier': {
+        target: 'http://localhost:40001',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/supplier/, '/supplier'),
       },
     },
   },

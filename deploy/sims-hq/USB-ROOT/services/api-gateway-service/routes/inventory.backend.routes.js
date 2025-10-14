@@ -97,6 +97,19 @@ router.get(
   }
 );
 
+router.get(
+  '/location/stats',
+  authenticate,
+  checkPermission('inventory.locations.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/location/stats', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+
+
 /* WRITE */
 router.post(
   '/location',

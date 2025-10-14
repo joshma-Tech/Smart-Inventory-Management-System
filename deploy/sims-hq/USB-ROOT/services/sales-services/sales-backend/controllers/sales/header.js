@@ -373,4 +373,125 @@ exports.remove = async (req, res) => {
 
     res.json({ ok: true });
   });
+
 };
+
+/**
+ * GET /api/sales-bills/metrics/paid
+ * Returns totals & counts for:
+ *  - total (all time, status=paid)
+ *  - today (paid_at within local day)
+ *  - month (paid_at within current calendar month)
+ */
+exports.metricsPaid = async (req, res) => {
+  try {
+    const base = { status: 'paid' };
+
+    const now = new Date();
+    const startOfToday = new Date(now); startOfToday.setHours(0,0,0,0);
+    const startOfTomorrow = new Date(startOfToday); startOfTomorrow.setDate(startOfToday.getDate() + 1);
+
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfNextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+
+    // TOTAL (all-time)
+    const [total_value_raw, total_count] = await Promise.all([
+      SalesBill.sum('grand_total', { where: base }),
+      SalesBill.count({ where: base }),
+    ]);
+
+    // TODAY (by paid_at)
+    const todayWhere = {
+      ...base,
+      paid_at: { [Op.gte]: startOfToday, [Op.lt]: startOfTomorrow },
+    };
+    const [today_value_raw, today_count] = await Promise.all([
+      SalesBill.sum('grand_total', { where: todayWhere }),
+      SalesBill.count({ where: todayWhere }),
+    ]);
+
+    // THIS MONTH (by paid_at)
+    const monthWhere = {
+      ...base,
+      paid_at: { [Op.gte]: startOfMonth, [Op.lt]: startOfNextMonth },
+    };
+    const [month_value_raw, month_count] = await Promise.all([
+      SalesBill.sum('grand_total', { where: monthWhere }),
+      SalesBill.count({ where: monthWhere }),
+    ]);
+
+    const safeNum = (x) => Number(x || 0);
+
+    res.json({
+      ok: true,
+      total:  { value: safeNum(total_value_raw),  count: total_count },
+      today:  { value: safeNum(today_value_raw),  count: today_count },
+      month:  { value: safeNum(month_value_raw),  count: month_count },
+    });
+  } catch (e) {
+    console.error('sales.metricsPaid error:', e);
+    res.status(500).json({ ok: false, message: 'Internal server error' });
+  }
+};
+
+// ───────── NEW: GET /api/sales-bills/metrics/paid-series ─────────
+exports.metricsPaidSeries = async (req, res) => {
+  const base = { status: 'paid' };
+
+  const now = new Date();
+  const startOfToday = new Date(now); startOfToday.setHours(0,0,0,0);
+  const startOfTomorrow = new Date(startOfToday); startOfTomorrow.setDate(startOfToday.getDate() + 1);
+
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const startOfNextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+
+  const safeNum = (x) => Number(x || 0);
+
+  // ── TODAY: group by hour(0..23)
+  const todayRows = await SalesBill.findAll({
+    where: {
+      ...base,
+      paid_at: { [Op.gte]: startOfToday, [Op.lt]: startOfTomorrow },
+    },
+    attributes: [
+      [sequelize.fn('HOUR', sequelize.col('paid_at')), 'h'],
+      [sequelize.fn('SUM', sequelize.col('grand_total')), 'sum'],
+    ],
+    group: ['h'],
+    raw: true,
+  });
+
+  const todayMap = new Map(todayRows.map(r => [Number(r.h), safeNum(r.sum)]));
+  const todayLabels = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0'));
+  const todayValues = todayLabels.map((_, h) => todayMap.get(h) || 0);
+
+  // ── MONTH: group by date
+  const monthRows = await SalesBill.findAll({
+    where: {
+      ...base,
+      paid_at: { [Op.gte]: startOfMonth, [Op.lt]: startOfNextMonth },
+    },
+    attributes: [
+      [sequelize.fn('DATE', sequelize.col('paid_at')), 'd'],
+      [sequelize.fn('SUM', sequelize.col('grand_total')), 'sum'],
+    ],
+    group: ['d'],
+    raw: true,
+  });
+
+  // build day buckets 1..N
+  const lastDay = new Date(startOfNextMonth - 1).getDate();
+  const monthMap = new Map(
+    monthRows.map(r => [new Date(r.d).getDate(), safeNum(r.sum)])
+  );
+  const monthLabels = Array.from({ length: lastDay }, (_, i) => String(i + 1).padStart(2, '0'));
+  const monthValues = monthLabels.map((_, i) => monthMap.get(i + 1) || 0);
+
+  res.json({
+    ok: true,
+    today: { labels: todayLabels, values: todayValues },
+    month: { labels: monthLabels, values: monthValues },
+  });
+};
+
+

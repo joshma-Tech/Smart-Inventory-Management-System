@@ -195,3 +195,15 @@ exports.exportCSV = async (req, res, next) => {
     res.send(csv.join('\n'));
   } catch (err) { next(err); }
 };
+
+/* -------------------- COUNT -------------------- */
+exports.count = async (req, res, next) => {
+  try {
+    const status = (req.query.status || '').trim(); // e.g. ?status=active
+    const where = {};
+    if (status) where.status = status;
+
+    const total = await Customer.count({ where });
+    res.json({ ok: true, total });
+  } catch (err) { next(err); }
+};

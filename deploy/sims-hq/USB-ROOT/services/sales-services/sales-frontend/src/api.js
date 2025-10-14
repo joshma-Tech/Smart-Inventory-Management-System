@@ -23,7 +23,9 @@ export const GRN_BASE             = `${API_ROOT}/purchase/grn`;
 export const PRODUCT_BASE         = `${API_ROOT}/product`;
 export const PRODUCT_MEDIA_BASE   = `${PRODUCT_BASE}/media`;
 export const SUPPLIER_BASE        = `${API_ROOT}/supplier`;
-
+// Product
+export const getProductCount = (params = {}, opt) =>
+  req(`/products/count`, { base: PRODUCT_BASE, params, ...asOpts(opt) });
 
 /* ---------- INVENTORY ---------- */
 export const INVENTORY_LOCATION_BASE  = `${API_ROOT}/inventory/location`;
@@ -47,7 +49,8 @@ export const SETTINGS_MEDIA_BASE  = `${API_ROOT}/settings/media-logo`;
 export const CUSTOMER_BASE        = `${API_ROOT}/customer`;
 export const CUSTOMER_MEDIA       = `${API_ROOT}/customer/media`;
 export const CUSTOMER_PING        = `${API_ROOT}/customer/ping`;
-
+export const getCustomerCount = (params = {}, opt) =>
+  req(`/count`, { base: CUSTOMER_BASE, params, ...asOpts(opt) });
 /* ============================================================
    Helpers
    ============================================================ */
@@ -219,6 +222,12 @@ export async function uploadPoFile(poNumber, file) {
 }
 export const poMediaURL = (key) => `${PURCHASE_MEDIA_PO}/${encodeURIComponent(key)}`;
 
+export const getPoConfirmedMetrics = (params = {}, opt) =>
+  req(`/metrics/confirmed`, { base: PURCHASE_BASE, params, ...asOpts(opt) });
+
+export const getPoConfirmedSeries = (params = {}, opt) =>
+  req(`/series/confirmed`, { base: PURCHASE_BASE, params, ...asOpts(opt) });
+
 /* ---------- GRN ---------- */
 export const getGrnMetrics     = (params = {}, opt) => req(`/dashboard/metrics`, { base: GRN_BASE, params, ...asOpts(opt) });
 export const getGrnList        = (params = {}, opt) => req(`/dashboard/list`,    { base: GRN_BASE, params, ...asOpts(opt) });
@@ -247,6 +256,12 @@ export const unblockReceiving  = (recId, opt)        => req(`/receiving/${encode
 export const markReceivingDamaged = (recId, body = {}, opt) =>
   req(`/receiving/${encodeURIComponent(recId)}/mark-damaged`, { base: GRN_BASE, method: 'POST', body, ...asOpts(opt) });
 export const moveReceiving     = (recId, body, opt)  => req(`/receiving/${encodeURIComponent(recId)}/move`, { base: GRN_BASE, method: 'POST', body, ...asOpts(opt) });
+
+export const getGrnReceivedMetrics = (params = {}, opt) =>
+  req(`/metrics/received`, { base: GRN_BASE, params, ...asOpts(opt) });
+
+export const getGrnReceivedSeries = (params = {}, opt) =>
+  req(`/series/received`, { base: GRN_BASE, params, ...asOpts(opt) });
 
 /* ============================================================
    PRODUCT + SUPPLIER
@@ -309,6 +324,8 @@ export const setPrimarySupplier  = (productId, supplierId, opt) =>
   req(`/products/${encodeURIComponent(productId)}/suppliers/${encodeURIComponent(supplierId)}/primary`, { base: PRODUCT_BASE, method: 'POST', body: {}, ...asOpts(opt) });
 export const unlinkProductSupplier = (productId, supplierId, opt) =>
   req(`/products/${encodeURIComponent(productId)}/suppliers/${encodeURIComponent(supplierId)}`, { base: PRODUCT_BASE, method: 'DELETE', ...asOpts(opt) });
+export const getSupplierCount = (params = {}, opt) =>
+  req(`/count`, { base: SUPPLIER_BASE, params, ...asOpts(opt) });
 
 /* ============================================================
    INVENTORY
@@ -369,6 +386,9 @@ export const fulfillSale = (body = {}, opt) =>
     ...asOpts(opt)
   });
 
+export const getSalesPaidMetrics = (params = {}, opt) =>
+   req(`/metrics/paid`, { base: SALES_BASE, params, ...asOpts(opt) });
+
 /* ---- Status change / Manual add / Remove damaged ---- */
 export const createStatusChange = (body = {}, opt) =>
   req(``, { base: STATUS_CHANGE_BASE, method: 'POST', body, ...asOpts(opt) });
@@ -403,6 +423,10 @@ export const uploadInventoryMedia = (file, { scope, refId } = {}, opt) => {
   fd.append('file', file);
   return req(`/upload`, { base: INVENTORY_MEDIA_BASE, method: 'POST', body: fd, params: { scope, refId }, ...asOpts(opt) });
 };
+// Warehouse-level totals: FLOOR / ZONE / RACK / SHELF
+export const getWarehouseStats = (opt) =>
+  req(`/stats`, { base: INVENTORY_LOCATION_BASE, ...asOpts(opt) });
+
 
 /* ---- Rules / Ledger / Insights ---- */
 export const listInventoryRules = (params = {}, opt) =>
@@ -532,3 +556,6 @@ export const customerMediaURL = (keyOrUrl) => {
   if (s.startsWith('http') || s.startsWith('/customer/media/')) return s;
   return `${CUSTOMER_MEDIA}/${encodeURIComponent(s)}`;
 };
+export const getSalesPaidSeries = (params = {}, opt) =>
+  req(`/metrics/paid-series`, { base: SALES_BASE, params, ...asOpts(opt) });
+

@@ -120,6 +120,11 @@ router.post('/contact/unlink',
   (req, res) => forward(req, res, 'post', '/customer/contact/unlink')
 );
 
+// ===== Count (read-only; reuse "customer.view") =====
+router.get('/count',
+  authenticate, checkPermission('customer.view'),
+  (req, res) => forward(req, res, 'get', '/customer/count')   // supports ?status=active
+);
 
 
 export default router;

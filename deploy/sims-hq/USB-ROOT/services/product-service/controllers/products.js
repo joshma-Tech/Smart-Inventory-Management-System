@@ -333,3 +333,14 @@ exports.setSuppliers = async (req, res) => {
     sendError(res, 500, 'Failed to set suppliers');
   }
 };
+
+exports.count = async (req, res) => {
+  try {
+    const where = {}; // (optional) add filters later, e.g. status
+    const total = await Product.count({ where });
+    res.json({ ok: true, total });
+  } catch (e) {
+    console.error('products.count error:', e);
+    res.status(500).json({ ok: false, message: 'Internal server error' });
+  }
+};

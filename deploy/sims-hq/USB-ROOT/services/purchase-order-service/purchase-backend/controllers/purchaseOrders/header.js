@@ -431,6 +431,99 @@ exports.remove = async (req, res) => {
     res.json({ ok: true });
   });
 };
+// ───────────────────────── METRICS / SERIES (CONFIRMED POs) ─────────────────────────
+const { fn, col, literal } = require('sequelize'); // no Op here
+function startOfDay(d = new Date()) { const x = new Date(d); x.setHours(0,0,0,0); return x; }
+function endOfDay(d = new Date())   { const x = new Date(d); x.setHours(23,59,59,999); return x; }
+function startOfMonth(d = new Date()){ return new Date(d.getFullYear(), d.getMonth(), 1); }
+function startOfNextMonth(d=new Date()){ return new Date(d.getFullYear(), d.getMonth()+1, 1); }
+const pad = (n) => String(n).padStart(2, '0');
+
+/**
+ * GET /api/purchase-orders/metrics/confirmed
+ * - today_count:   confirmed today (by confirmed_at)
+ * - month_count:   confirmed in current month (by confirmed_at)
+ * - upcoming_7d:   POs scheduled in next 7 days (by required_by_date) OR (if null) by DATE(confirmed_at)
+ */
+exports.metricsConfirmed = async (_req, res) => {
+  try {
+    const now = new Date();
+
+    // today / month by confirmed_at
+    const t0 = startOfDay(now), t1 = endOfDay(now);
+    const m0 = startOfMonth(now), m1 = startOfNextMonth(now);
+
+    const baseConfirmed = { status: 'confirmed' };
+
+    const [today_count, month_count] = await Promise.all([
+      PurchaseOrder.count({ where: { ...baseConfirmed, confirmed_at: { [Op.between]: [t0, t1] } } }),
+      PurchaseOrder.count({ where: { ...baseConfirmed, confirmed_at: { [Op.gte]: m0, [Op.lt]: m1 } } }),
+    ]);
+
+    // upcoming 7 days window (DATEONLY on required_by_date; fallback to DATE(confirmed_at))
+    const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()); // local midnight
+    const d7 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
+    const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+
+    const upcomingWhere = {
+      status: 'confirmed',
+      [Op.or]: [
+        { required_by_date: { [Op.between]: [iso(d0), iso(d7)] } },
+        {
+          [Op.and]: [
+            { required_by_date: null },
+            // DATE(confirmed_at) between d0..d7
+            literal(`DATE(confirmed_at) BETWEEN '${iso(d0)}' AND '${iso(d7)}'`),
+          ],
+        },
+      ],
+    };
+    const upcoming_7d = await PurchaseOrder.count({ where: upcomingWhere });
+
+    res.json({ ok: true, today_count, month_count, upcoming_7d });
+  } catch (e) {
+    console.error('purchase.metricsConfirmed error:', e);
+    res.status(500).json({ ok: false, message: 'Internal server error' });
+  }
+};
+
+/**
+ * GET /api/purchase-orders/series/confirmed
+ * Returns per-day counts for current month (confirmed_at), shaped for charts.
+ * { month: { labels:["01","02",...], values:[3,5,...] } }
+ */
+exports.seriesConfirmed = async (_req, res) => {
+  try {
+    const now = new Date();
+    const m0 = startOfMonth(now), m1 = startOfNextMonth(now);
+
+    // group by DATE(confirmed_at)
+    const rows = await PurchaseOrder.findAll({
+      attributes: [
+        [fn('DATE', col('confirmed_at')), 'd'],
+        [fn('COUNT', literal('*')), 'c'],
+      ],
+      where: { status: 'confirmed', confirmed_at: { [Op.gte]: m0, [Op.lt]: m1 } },
+      group: [fn('DATE', col('confirmed_at'))],
+      order: [[fn('DATE', col('confirmed_at')), 'ASC']],
+      raw: true,
+    });
+
+    const byDay = new Map(rows.map(r => [String(r.d), Number(r.c) || 0]));
+
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth()+1, 0).getDate();
+    const labels = Array.from({ length: daysInMonth }, (_, i) => pad(i+1));
+    const yyyy = now.getFullYear(), mm = pad(now.getMonth()+1);
+    const values = labels.map(dd => byDay.get(`${yyyy}-${mm}-${dd}`) || 0);
+
+    res.json({ ok: true, month: { labels, values } });
+  } catch (e) {
+    console.error('purchase.seriesConfirmed error:', e);
+    res.status(500).json({ ok: false, message: 'Internal server error' });
+  }
+};
+
+
 
 // -----------------------------------------------------------------------------
 // File responsibilities (TL;DR)
