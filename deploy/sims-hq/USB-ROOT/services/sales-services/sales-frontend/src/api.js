@@ -439,7 +439,12 @@ export const deleteInventoryRule = (id, opt) =>
   req(`/${encodeURIComponent(id)}`, { base: RULES_BASE, method: 'DELETE', ...asOpts(opt) });
 export const exportInventoryRulesCSV = (params = {}) =>
   window.open(`${RULES_BASE}/export${toQS(params)}`, '_blank');
+/* 👉 Alerts (read-only) */
+export const getMinStockAlerts = (params = {}, opt) =>
+  req(`/alerts/min`,  { base: RULES_BASE, params: { limit: 5, ...params }, ...asOpts(opt) });
 
+export const getDeadStockAlerts = (params = {}, opt) =>
+  req(`/alerts/dead`, { base: RULES_BASE, params: { limit: 5, ...params }, ...asOpts(opt) });
 const withVariantParam = (variant_id) =>
   (variant_id === undefined) ? {} : { variant_id: (variant_id === null ? 'null' : variant_id) };
 

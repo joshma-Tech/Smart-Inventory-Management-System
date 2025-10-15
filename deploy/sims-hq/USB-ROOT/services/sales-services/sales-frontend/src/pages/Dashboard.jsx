@@ -6,11 +6,13 @@ import {
   getSalesPaidMetrics, getSalesPaidSeries,
   getGrnReceivedMetrics, getGrnReceivedSeries,
   getToplineInsights, getWarehouseStats,
+  getMinStockAlerts, getDeadStockAlerts,
+  getProduct, listVariants 
 } from '../api';
 
 import {
   Users, Truck, Package, DollarSign, Boxes, AlertTriangle,
-  TrendingUp, CheckCircle, CalendarDays, CalendarClock, ShoppingCart
+  TrendingUp, CheckCircle, CalendarDays, CalendarClock, ShoppingCart, TrendingDown
 } from 'lucide-react';
 
 // charts (same style as your InventoryInsights page)
@@ -159,7 +161,9 @@ const useResponsive = () => {
   return { lg };
 };
 
-
+// --- tiny helpers for UI severity ---
+const DEAD_DAYS_RED = 30; // tweak: when days >= this, show RED twinkle; else GREEN
+const daysBadgeClass = (days) => (days >= DEAD_DAYS_RED ? 'dash-badge red dash-twinkle' : 'dash-badge green dash-twinkle');
 
 /* ------------------ dummy data (wire to API later) ------------------ */
 const topKPIs = [
@@ -173,16 +177,7 @@ const topKPIs = [
 
 
 
-const deadStockRows = [
-  { id: 'P1689942673', name: 'Intel Core i5-10400 Processor', qty: 0, days: 27 },
-  { id: 'P1689943120', name: 'Adata XPG Gammix D30 8GB 3200MHz DDR4 CL16 RAM Memory Module', qty: 0, days: 12 },
-];
 
-const minStockRows = [
-  { sku: 'SKU-040', name: 'Screw Pack', on: 8, min: 20 },
-  { sku: 'SKU-055', name: 'Sensor Y', on: 3, min: 10 },
-  { sku: 'SKU-081', name: 'Battery CR2032', on: 14, min: 30 },
-];
 
 const recent = [
   { sku: 'SKU-500', name: 'Enclosure M', cat: 'Mechanical' },
@@ -222,6 +217,110 @@ const warehousePyramid = React.useMemo(() => {
     { label: 'Shelves', value: warehouseStats.SHELF,  color: '#6b7280', width: '100%' },
   ];
 }, [warehouseStats]);
+
+const [minStockRows,  setMinStockRows]  = React.useState([]);
+const [deadStockRows, setDeadStockRows] = React.useState([]);
+
+const toMinRow = (r) => {
+  const vid = r.variant_id ?? r.product_variant_id ?? r.variantId ?? null;
+  const qty = Number(r.qty?.normal_on_hand ?? r.on_hand_nos ?? r.qty ?? 0);
+  const min = Number(r.min_stock_qty ?? r.min ?? 0);
+  const required = Number(r.required_qty ?? r.deficit ?? Math.max(0, min - qty));
+  return {
+    id: `${r.product_id}:${vid ?? 'null'}`,
+    product_id: r.product_id,
+    variant_id: vid,
+    name: r.product_name || r.product?.name || r.name || `#${r.product_id}`,
+    variant: r.variant_name || r.variant?.name || r.variant || (vid ? `#${vid}` : '—'),
+    qty,
+    required, // ← used by the new column
+  };
+};
+const toDeadRow = (r) => {
+  const vid = r.variant_id ?? r.product_variant_id ?? r.variantId ?? null;
+  return {
+    id: `${r.product_id}:${vid ?? 'null'}`,
+    product_id: r.product_id,
+    variant_id: vid,
+    name: r.product_name || r.product?.name || r.name || `#${r.product_id}`,
+    variant: r.variant_name || r.variant?.name || r.variant || (vid ? `#${vid}` : '—'),
+    qty: Number(r.qty?.normal_on_hand ?? r.on_hand_nos ?? r.qty ?? 0),
+   days: Number(r.days_since_anchor ?? r.dead?.days_since_anchor ?? r.age_days ?? r.days ?? 0),
+//           ^^^^^^^^^^^^^^^^^^^ prefer the top-level field returned by /alerts/dead
+  };
+};
+
+// Treat empty, "#123", or plain numeric like 123 as placeholders
+const needsVariantLookup = (v) => {
+  if (v == null) return true;
+  const s = String(v).trim();
+  return s === '' || s.startsWith('#') || /^\d+$/.test(s); // numeric id shown
+};
+
+async function attachNames(rows, signal) {
+  const productCache = new Map();
+  const variantListCache = new Map();
+
+  const getProductName = async (product_id) => {
+    if (!productCache.has(product_id)) {
+      productCache.set(product_id, getProduct(product_id, { signal }).catch(() => null));
+    }
+    const p = await productCache.get(product_id);
+    return p?.data?.name ?? p?.name ?? null;
+  };
+
+  const asArray = (x) =>
+    Array.isArray(x) ? x
+    : Array.isArray(x?.rows) ? x.rows
+    : Array.isArray(x?.data) ? x.data
+    : Array.isArray(x?.variants) ? x.variants
+    : [];
+
+  const pickVariantName = (v) =>
+v?.name ?? v?.title ?? v?.label ?? v?.variant_name ?? v?.colour ?? null;
+
+ const getVariantName = async (product_id, variant_id) => {
+  const key = String(product_id);
+  if (!variantListCache.has(key)) {
+    variantListCache.set(key, listVariants(product_id, { signal }).catch(() => null));
+  }
+  const vs = await variantListCache.get(key);
+  const arr = asArray(vs);
+
+  const sameId = (obj, id) => {
+    const cands = [
+      obj?.id,
+      obj?.variant_id,
+      obj?.product_variant_id,
+      obj?.productVariantId,
+      obj?.variantId,
+    ];
+    return cands.some(v => v != null && String(v) === String(id));
+  };
+
+  const hit = arr.find(v => sameId(v, variant_id));
+  return pickVariantName(hit); // tries name/title/label/variant_name
+};
+
+  return Promise.all(rows.map(async (r) => {
+    let name = r.name;
+    let variant = r.variant;
+
+    // Fix product name if it's a placeholder like "#123" or empty
+    if (!name || String(name).startsWith('#')) {
+      const n = await getProductName(r.product_id);
+      if (n) name = n;
+    }
+
+    // Fix variant name when we have a concrete variant_id, but the cell is numeric / placeholder
+    if (r.variant_id != null && needsVariantLookup(variant)) {
+      const vn = await getVariantName(r.product_id, r.variant_id);
+      if (vn) variant = vn;
+    }
+
+    return { ...r, name, variant };
+  }));
+}
 
 
 React.useEffect(() => {
@@ -269,7 +368,7 @@ const grnBars = React.useMemo(() => ({
   datasets: [{
     label: 'GRNs received (this month)',
     data: (grnSeriesMonth?.values || []).map(Number),
-    backgroundColor: '#f5e20bff',
+    backgroundColor: '#5b6be5ff',
     borderRadius: 8,
     barThickness: 66,
     maxBarThickness: 56,
@@ -293,8 +392,10 @@ React.useEffect(() => {
     getGrnReceivedMetrics({}, { signal: ac.signal }),
     getGrnReceivedSeries({}, { signal: ac.signal }),
     getWarehouseStats({}, { signal: ac.signal }),
+     getMinStockAlerts({ limit: 5 }, { signal: ac.signal }),
+      getDeadStockAlerts({ limit: 5 }, { signal: ac.signal }),
   ])
- .then(([cust, supp, prods, sales, sers, grnMets, grnSers, whStats]) => {
+ .then(async ([cust, supp, prods, sales, sers, grnMets, grnSers, whStats, minA, deadA]) => {
     // existing sales / counts
     setCustomerCount(cust?.total ?? 0);
     setSupplierCount(supp?.total ?? 0);
@@ -323,7 +424,20 @@ React.useEffect(() => {
     // GRN series (month)
     const gmnth = grnSers?.month || { labels: [], values: [] };
     setGrnSeriesMonth({ labels: gmnth.labels || [], values: (gmnth.values || []).map(Number) });
-  
+   
+   const mins  = (minA?.rows  || minA?.data || minA || []).map(toMinRow).slice(0, 5);
+const deads = (deadA?.rows || deadA?.data || deadA || []).map(toDeadRow).slice(0, 5);
+
+// Enrich names (product/variant) for display
+const [minsNamed, deadsNamed] = await Promise.all([
+  attachNames(mins, ac.signal),
+  attachNames(deads, ac.signal),
+]);
+
+setMinStockRows(minsNamed);
+setDeadStockRows(deadsNamed);
+
+
   })
   .catch(() => {
     // existing fallbacks
@@ -333,6 +447,8 @@ React.useEffect(() => {
     setSalesPaid(0);
     setSalesToday(0);
     setSalesMonth(0);
+     setMinStockRows([]);
+    setDeadStockRows([]);
 
 
   
@@ -538,22 +654,31 @@ const salesLineData = React.useMemo(() => ({
     <div style={S.cardBody}>
       <div style={S.tableWrap}>
         <table style={S.table}>
-          <thead>
-            <tr style={{ background: '#F9FAFB' }}>
-              <th style={S.thR}>SNo</th>
-              <th style={{ ...S.thR, width: '100%' }}>Product name</th>
-              <th style={{ ...S.th, ...S.nowrap, textAlign: 'right' }}>Current qty</th>
-            </tr>
-          </thead>
-          <tbody>
-            {minStockRows.map((r, i) => (
-              <tr key={r.sku} style={i % 2 === 1 ? { background: '#FAFAFA' } : undefined}>
-                <td style={S.tdR}>{i + 1}</td>
-                <td style={S.tdR}>{r.name}</td>
-                <td style={{ ...S.td, textAlign: 'right' }}>{r.on}</td>
-              </tr>
-            ))}
-          </tbody>
+        <thead>
+  <tr style={{ background: '#F9FAFB' }}>
+    <th style={S.thR}>SNo</th>
+    <th style={{ ...S.thR, width: '100%' }}>Product name</th>
+    <th style={S.thR}>Variant</th> {/* ← new */}
+<th style={{ ...S.thR, ...S.nowrap, textAlign: 'right' }}>Current qty</th>
+<th style={{ ...S.th,  textAlign: 'right' }}>Required qty</th>
+  </tr>
+</thead>
+<tbody>
+  {minStockRows.map((r, i) => (
+    <tr key={r.id} style={i % 2 === 1 ? { background: '#FAFAFA' } : undefined}>
+      <td style={S.tdR}>{i + 1}</td>
+      <td style={S.tdR}>{r.name}</td>
+      <td style={S.tdR}>{r.variant}</td> {/* ← new */}
+<td style={{ ...S.tdR, textAlign: 'right' }}>
+  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+    {r.qty}
+    <TrendingDown size={16} color="#ef4444" />
+  </span>
+</td>
+<td style={{ ...S.td,  textAlign: 'right' }}>{r.required}</td>
+    </tr>
+  ))}
+</tbody>
         </table>
       </div>
     </div>
@@ -565,29 +690,68 @@ const salesLineData = React.useMemo(() => ({
     <div style={S.cardBody}>
       <div style={S.tableWrap}>
         <table style={S.table}>
-          <thead>
-            <tr style={{ background: '#F9FAFB' }}>
-              <th style={S.thR}>SNo</th>
-              <th style={{ ...S.thR, width: '100%' }}>Product name</th>
-              <th style={{ ...S.thR, textAlign: 'right' }}>Current qty</th>
-              <th style={{ ...S.th, textAlign: 'right' }}>Days</th>
-            </tr>
-          </thead>
-          <tbody>
-            {deadStockRows.map((r, i) => (
-              <tr key={r.id} style={i % 2 === 1 ? { background: '#FAFAFA' } : undefined}>
-                <td style={S.tdR}>{i + 1}</td>
-                <td style={S.tdR}>{r.name}</td>
-                <td style={{ ...S.tdR, textAlign: 'right' }}>{r.qty}</td>
-                <td style={{ ...S.td, textAlign: 'right' }}>{r.days}</td>
-              </tr>
-            ))}
-          </tbody>
+       <thead>
+  <tr style={{ background: '#F9FAFB' }}>
+    <th style={S.thR}>SNo</th>
+    <th style={{ ...S.thR, width: '100%' }}>Product name</th>
+    <th style={S.thR}>Variant</th> {/* ← new */}
+    <th style={{ ...S.thR, textAlign: 'right' }}>Current qty</th>
+    <th style={{ ...S.th, textAlign: 'right' }}>Days</th>
+  </tr>
+</thead>
+<tbody>
+  {deadStockRows.map((r, i) => (
+    <tr key={r.id} style={i % 2 === 1 ? { background: '#FAFAFA' } : undefined}>
+      <td style={S.tdR}>{i + 1}</td>
+      <td style={S.tdR}>{r.name}</td>
+      <td style={S.tdR}>{r.variant}</td> {/* ← new */}
+      <td style={{ ...S.tdR, textAlign: 'right' }}>{r.qty}</td>
+<td style={{ ...S.td, textAlign: 'right' }}>
+  <span className={daysBadgeClass(Number(r.days))}>
+    <span className="dash-dot" />
+    {Number(r.days)}d
+  </span>
+</td>
+    </tr>
+  ))}
+</tbody>
         </table>
       </div>
     </div>
   </div>
 </div>
+
+
+<style>{`
+  /* Twinkle animation */
+  @keyframes dashTwinkle {
+    0% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.06); opacity: .72; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  .dash-twinkle { animation: dashTwinkle 1.3s infinite; }
+
+  /* Pills for days */
+  .dash-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: .2px;
+  }
+  .dash-badge.green { background: #ecfdf5; color: #065f46; } /* green-50 / green-900-ish */
+  .dash-badge.red   { background: #fef2f2; color: #991b1b; } /* red-50 / red-900-ish */
+
+  .dash-dot {
+    width: 8px; height: 8px; border-radius: 9999px;
+    background: currentColor;
+    box-shadow: 0 0 0 0 currentColor;
+  }
+`}</style>
+
     </div>
   );
 }

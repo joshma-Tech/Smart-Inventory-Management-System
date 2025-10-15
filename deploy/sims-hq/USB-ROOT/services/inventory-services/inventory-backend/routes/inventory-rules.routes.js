@@ -6,6 +6,8 @@ const router = express.Router();
 const rulesController = require('../controllers/inventory.rules.controller');
 
 router.get('/',        rulesController.list);        // read
+router.get('/alerts/min',  rulesController.alertsMin);
+router.get('/alerts/dead', rulesController.alertsDead);
 router.post('/',       rulesController.create);      // create
 router.put('/:id',     rulesController.update);      // update
 router.delete('/:id',  rulesController.remove);      // delete

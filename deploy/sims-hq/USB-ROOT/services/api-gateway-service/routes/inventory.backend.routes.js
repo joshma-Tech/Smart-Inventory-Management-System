@@ -862,6 +862,29 @@ router.post(
   }
 );
 
+// ALERTS (read-only)
+router.get(
+  '/rules/alerts/min',
+  authenticate,
+  checkPermission('inventory.rules.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/rules/alerts/min', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+router.get(
+  '/rules/alerts/dead',
+  authenticate,
+  checkPermission('inventory.rules.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/rules/alerts/dead', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
 
 
 export default router;
