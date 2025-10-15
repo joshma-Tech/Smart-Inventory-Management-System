@@ -482,7 +482,6 @@ const salesLineData = React.useMemo(() => ({
 
   return (
     <div style={S.page}>
-      <h1 style={{ fontSize: 22, fontWeight: 800 }}>Welcome to Inventory !</h1>
 
    <div style={gridKPI}>
   {topKPIs.map(({ label, value, color, Icon }) => {
