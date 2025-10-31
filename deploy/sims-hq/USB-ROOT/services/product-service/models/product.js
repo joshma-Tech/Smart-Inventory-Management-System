@@ -55,24 +55,7 @@ module.exports = (sequelize, DataTypes) => {
     }
   );
 
-  // at top: already have `const { Op } = Sequelize;`
-
-exports.count = async (req, res) => {
-  try {
-    const { q, brand_id, category_id, department_id } = req.query;
-    const where = {};
-    if (q) where.name = { [Op.like]: `%${q}%` };
-    if (brand_id) where.brand_id = brand_id;
-    if (category_id) where.category_id = category_id;
-    if (department_id) where.department_id = department_id;
-
-    const total = await Product.count({ where });
-    return res.json({ ok: true, total });
-  } catch (e) {
-    console.error('products.count error:', e);
-    return res.status(500).json({ ok: false, message: 'Internal server error' });
-  }
-};
+  
 
 
 
