@@ -11,6 +11,7 @@ export default defineConfig({
       filename: 'remoteEntry.js',
       exposes: {
         './SalesPage': './src/remote/sales.remote.jsx',
+        './DashboardPage': './src/remote/dashboard.remote.jsx',
       },
       shared: {
         // Keep these singletons to avoid duplicate Reacts across host/remotes.
@@ -87,6 +88,11 @@ export default defineConfig({
         target: 'http://localhost:40001',
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api\/settings\/media-logo/, '/settings/media-logo'),
+      },            
+      '/api/supplier': {
+        target: 'http://localhost:40001',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api\/supplier/, '/supplier'),
       },
     },
   },

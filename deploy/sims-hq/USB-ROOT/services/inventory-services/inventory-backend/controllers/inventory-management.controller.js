@@ -8,6 +8,7 @@ const {
   InventoryBalance,
   InventoryStatusBucket,
   InventoryLedger,
+  InventoryDeadstockRollup,
   Location,
 } = require('../models');
 
@@ -58,6 +59,19 @@ async function beginIdempotency(scope, idempotencyKey, reqFinger, t) {
     }
     throw err;
   }
+}
+async function touchDeadstockRollup({ product_id, variant_id, which }, t) {
+  const T   = InventoryDeadstockRollup.getTableName ? InventoryDeadstockRollup.getTableName() : 'InventoryDeadstockRollups';
+  const v0  = variant_id == null ? 0 : Number(variant_id); // rollup uses 0 for no-variant
+  const col = which === 'OUT' ? 'last_out_at_normal' : 'last_in_at_normal';
+
+  await sequelize.query(
+    `INSERT INTO ${T} (product_id, variant_id, ${col})
+     VALUES (:p, :v, NOW())
+     ON DUPLICATE KEY UPDATE
+       ${col} = GREATEST(COALESCE(${col}, '1970-01-01 00:00:00'), VALUES(${col}))`,
+    { replacements: { p: Number(product_id), v: v0 }, transaction: t }
+  );
 }
 
 /** Validate & read available qty at a source location for a specific status bucket. */
@@ -381,6 +395,7 @@ const led = await InventoryLedger.create({
   idempotency_key: null,
   createdAt: Sequelize.literal('CURRENT_TIMESTAMP'),
 }, { transaction: t });
+
       // save idem result
       await idem.row.update({
         response_table: InventoryLedger.getTableName ? InventoryLedger.getTableName() : 'InventoryLedgers',

@@ -117,4 +117,22 @@ router.delete(
   }
 );
 
+
+
+// COUNT (total suppliers)
+router.get(
+  '/count',
+  authenticate,
+  checkPermission('supplier.list'),   // same permission as list
+  async (req, res) => {
+    try {
+      const r = await client.get('/suppliers/count', { ...fwd(req), params: req.query });
+      res.status(r.status).json(r.data);
+    } catch (e) {
+      res
+        .status(e.response?.status || 500)
+        .json(e.response?.data || { error: e.message });
+    }
+  }
+);
 export default router;

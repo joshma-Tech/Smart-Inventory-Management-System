@@ -8,6 +8,7 @@ const router = express.Router();
 
 /* Read */
 router.get('/',                   Ctrl.list);         // ?parent_id=&type=&active=true
+router.get('/stats', Ctrl.stats);
 router.get('/tree',               Ctrl.tree);         // whole tree (optional: ?root_id=)
 router.get('/breadcrumbs/:id',    Ctrl.breadcrumbs);
 router.get('/check/code/:full_code', Ctrl.checkCodeUnique); // {unique:true/false}

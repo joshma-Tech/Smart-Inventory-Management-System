@@ -6,6 +6,8 @@
     "icon": "users",
     "version": "1.0.0",
     "routes": [
+      { "path": "/dashboard", "component": "DashboardPage", "permissions": ["sales_bills.view"] },
+      
       {
         "path": "/users",
         "component": "UsersPage",

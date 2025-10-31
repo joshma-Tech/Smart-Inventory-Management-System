@@ -10,6 +10,7 @@ router.get('/products/ping', (_req, res) => res.json({ ok: true, where: '/produc
 
 // catalogue + detail
 router.get('/products', auth, P.list);
+router.get('/products/count', auth, P.count)
 router.get('/products/:id', auth, P.get);
 
 // create / update / archive / publish

@@ -97,6 +97,19 @@ router.get(
   }
 );
 
+router.get(
+  '/location/stats',
+  authenticate,
+  checkPermission('inventory.locations.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/location/stats', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+
+
 /* WRITE */
 router.post(
   '/location',
@@ -845,6 +858,29 @@ router.post(
   async (req, res) => {
     await handle(res, () =>
       client.post('/inventory/management/sales/fulfill', req.body, fwd(req))
+    );
+  }
+);
+
+// ALERTS (read-only)
+router.get(
+  '/rules/alerts/min',
+  authenticate,
+  checkPermission('inventory.rules.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/rules/alerts/min', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+router.get(
+  '/rules/alerts/dead',
+  authenticate,
+  checkPermission('inventory.rules.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/inventory/rules/alerts/dead', { ...fwd(req), params: req.query })
     );
   }
 );

@@ -26,6 +26,7 @@ router.get('/health', (_req, res) => res.json({ ok: true }));
      - delete → customer.delete
      - export → customer.export
    ─────────────────────────────────────────── */
+router.get('/count',        Customers.count);  
 router.get('/list',         Customers.list);       // ?q=&status=&page=&size=
 router.get('/view/:id',     Customers.getOne);
 router.post('/create',      Customers.create);

@@ -1,7 +1,7 @@
 // controllers/settings/location.controller.js
 const { Op } = require('sequelize');
 const { Location } = require('../../models');
-
+const sequelize = Location.sequelize;
 /* ---------- helpers ---------- */
 
 const TYPES = ['FLOOR', 'ZONE', 'RACK', 'SHELF'];
@@ -300,4 +300,24 @@ module.exports = {
       res.status(400).json({ message: e.message });
     }
   },
+
+  /* GET /inventory/location/stats → total count of each type */
+async stats(req, res) {
+  try {
+    const counts = await Location.findAll({
+      attributes: [
+        'type',
+        [sequelize.fn('COUNT', sequelize.col('id')), 'count']
+      ],
+      group: ['type'],
+      raw: true,
+    });
+    const result = { FLOOR: 0, ZONE: 0, RACK: 0, SHELF: 0 };
+    for (const r of counts) result[r.type] = Number(r.count);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ message: e.message });
+  }
+},
 };
+

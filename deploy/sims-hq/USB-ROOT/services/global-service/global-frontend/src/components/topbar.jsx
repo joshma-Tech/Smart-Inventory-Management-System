@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-export default function Topbar({ title, onToggleSidebar, onSearch, onLogout }) {
+export default function Topbar({ title, onToggleSidebar, onSearch }) {
   const [q, setQ] = useState('');
 
   return (
@@ -23,12 +23,7 @@ export default function Topbar({ title, onToggleSidebar, onSearch, onLogout }) {
           placeholder="Search…"
           className="hidden sm:block px-3 py-1 rounded bg-white/15 placeholder-white/70 focus:bg-white/20 outline-none"
         />
-        <button
-          onClick={onLogout}
-          className="rounded-lg bg-white/10 px-3 py-1 hover:bg-white/20"
-        >
-          Logout
-        </button>
+        {/* Logout button removed */}
       </div>
     </header>
   );

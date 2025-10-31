@@ -168,3 +168,17 @@ exports.deleteSupplier = async (req, res) => {
     return sendError(res, 500, 'Internal server error');
   }
 };
+
+exports.countSuppliers = async (req, res) => {
+  try {
+    const status = (req.query.status || '').trim(); // optional ?status=active
+    const where = {};
+    if (status) where.status = status;
+
+    const total = await Supplier.count({ where });
+    return res.json({ ok: true, total });
+  } catch (err) {
+    console.error('countSuppliers error:', err);
+    return res.status(500).json({ ok: false, message: 'Internal server error' });
+  }
+};

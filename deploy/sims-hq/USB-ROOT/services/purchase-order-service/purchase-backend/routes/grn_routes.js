@@ -10,6 +10,8 @@ const Recv      = require('../controllers/grn/receiving');  // list/getOne/updat
 /* ===== Dashboard / Worklist ===== */
 router.get('/dashboard/metrics', Dashboard.metrics);
 router.get('/dashboard/list',    Dashboard.list);
+router.get('/metrics/received',  Dashboard.metricsReceived);
+router.get('/series/received',   Dashboard.seriesReceived);
 
 /* ===== Export ===== */
 router.get('/export/:id', Header.exportOne);

@@ -3,118 +3,67 @@
     "label": "Dashboard",
     "icon": "dashboard",
     "route": "/dashboard",
-    "permissions": ["dashboard.view"]
+    "permissions": ["sales_bills.view"]
   },
+
   {
-    "label": "User Management",
+    "label": "Users",
     "icon": "users",
     "permissions": ["user.view"],
     "children": [
-      { "label": "Users",        "icon": "user",     "route": "/users",        "permissions": ["user.view"] },
-      { "label": "Designations", "icon": "id-badge", "route": "/designations", "permissions": ["designation.view"] },
-      { "label": "Permissions",  "icon": "lock",     "route": "/permissions",  "permissions": ["permission.view"] }
+      { "label": "Add",         "icon": "user",     "route": "/users",        "permissions": ["user.view"] },
+      { "label": "Designation", "icon": "id-badge", "route": "/designations", "permissions": ["designation.view"] }
     ]
   },
 
-
   {
-    "label": "Supplier Management",
-    "icon": "truck",
-    "permissions": ["supplier.list"],
+    "label": "Products",
+    "icon": "box",
+    "permissions": ["product.list"],
     "children": [
-      { "label": "Supplier", "route": "/suppliers", "permissions": ["supplier.list"] }
+      { "label": "Create",    "route": "/products/register", "permissions": ["product.create"] },
+      { "label": "Catalogue", "route": "/products",          "permissions": ["product.list"] },
+      { "label": "HSN",       "route": "/hsn",               "permissions": ["hsn.view"] }
     ]
   },
 
+  { "label": "Suppliers", "icon": "truck", "route": "/suppliers", "permissions": ["supplier.list"] },
+
+  { "label": "Customers", "icon": "users", "route": "/customers", "permissions": ["customer.list"] },
+
   {
-    "label": "Customer Management",
-    "icon": "users",
-    "permissions": ["customer.list"],
+    "label": "Purchases",
+    "icon": "shopping-cart",
+    "permissions": ["purchase.view"],
     "children": [
-      { "label": "Customers", "route": "/customers", "permissions": ["customer.list"] }
+      { "label": "Create",    "route": "/purchase/orders", "permissions": ["purchase_orders.view"] },
+      { "label": "Receiving", "route": "/grn",             "permissions": ["grn.view"] }
     ]
   },
 
   {
-  "label": "Product Management",
-  "icon": "box",
-  "permissions": ["product.list"],
-  "children": [
-    { "label": "Catalogue", "route": "/products",            "permissions": ["product.list"] },
-    { "label": "Register",  "route": "/products/register",   "permissions": ["product.create"] },
-    { "label": "HSN / GST", "route": "/hsn",                 "permissions": ["hsn.view"] }
-  ]
-},
-{
-  "label": "Purchases",
-  "icon": "shopping-cart",
-  "permissions": ["purchase.view"],
-  "children": [
-    {
-      "label": "Purchase Orders",
-      "route": "/purchase/orders",
-      "permissions": ["purchase_orders.view"]
-    },
-    {
-      "label": "Goods Receiving",
-      "route": "/grn",
-      "permissions": ["grn.view"]
-    }
-  ]
-},
-
-{
-  "label": "Inventory",
-  "icon": "boxes",
-  "permissions": ["inventory.view"],
-  "children": [
-    {
-      "label": "Locations",
-      "route": "/inventory/settings/locations",
-      "permissions": ["inventory.locations.view"]
-    },
-
-    {
-  "label": "Put-away",
-  "route": "/inventory/operations/putaway",
-  "permissions": ["inventory.putaway.batches.view"]
-},
-{
-  "label": "Management",
-  "route": "/inventory/operations/management",
-  "permissions": ["inventory.management.view"]
-},
-
-{
-  "label": "Rules",
-  "route": "/inventory/operations/rules",
-  "permissions": ["inventory.rules.view"]
-},
-{ "label": "Ledger",     "route": "/inventory/operations/ledger",   "permissions": ["inventory.ledger.view"] },
- { "label": "Product Insights", "route": "/inventory/operations/insights",
-      "permissions": ["inventory.product_insights.view"] 
-}
-
-  ]
-},
-  {
-    "label": "Sales",
-    "icon": "receipt",
-    "permissions": ["sales_bills.view"],
+    "label": "Inventory",
+    "icon": "boxes",
+    "permissions": ["inventory.view"],
     "children": [
-      { "label": "Sales", "route": "/sales", "permissions": ["sales_bills.view"] }
+      { "label": "Management",       "route": "/inventory/operations/management", "permissions": ["inventory.management.view"] },
+      { "label": "Product Insights", "route": "/inventory/operations/insights",   "permissions": ["inventory.product_insights.view"] },
+      { "label": "Put-Away",         "route": "/inventory/operations/putaway",    "permissions": ["inventory.putaway.batches.view"] },
+      { "label": "Locations",        "route": "/inventory/settings/locations",     "permissions": ["inventory.locations.view"] },
+      { "label": "Stock Rules",      "route": "/inventory/operations/rules",       "permissions": ["inventory.rules.view"] },
+      { "label": "Ledger",           "route": "/inventory/operations/ledger",      "permissions": ["inventory.ledger.view"] }
     ]
   },
-{
-  "label": "Settings",
-  "icon": "settings",
-  "permissions": ["settings.company.view"],
-  "children": [
-    {
-      "label": "Company Profile",
-      "route": "/settings/company",
-      "permissions": ["settings.company.view"]
-    }
-  ]
-}
+
+  { "label": "Sales", "icon": "receipt", "route": "/sales", "permissions": ["sales_bills.view"] },
+
+  {
+    "label": "Settings",
+    "icon": "settings",
+    "permissions": ["settings.company.view"],
+    "children": [
+      { "label": "Company",     "route": "/settings/company", "permissions": ["settings.company.view"] },
+      { "label": "Permissions", "route": "/permissions",      "permissions": ["permission.view"] }
+    ]
+  }
 ]

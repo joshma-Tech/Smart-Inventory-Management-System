@@ -408,3 +408,98 @@ exports.bulkResolve = async (req, res, next) => {
     next(err);
   }
 };
+
+// -------- /rules/alerts/min ----------
+exports.alertsMin = async (req, res, next) => {
+  try {
+    const limit = Math.min(parseInt(req.query.limit || '5', 10), 50);
+
+    const rules = await InventoryRule.findAll({
+      where: { active: true, min_stock_qty: { [Op.ne]: null } },
+      // pick “latest” rules by activity; this is server-side heuristic
+      order: [['updatedAt', 'DESC'], ['id', 'DESC']],
+      limit: 2000, // overfetch a bit; we’ll compute + slice to 5
+    });
+
+    const items = [];
+    for (const r of rules) {
+     const qty = await sumNormalQty(r.product_id, r.variant_id);
+const min = Number(r.min_stock_qty ?? 0);
+const required_qty = Math.max(0, Number((min - qty).toFixed(3)));
+
+if (required_qty > 0) {
+  items.push({
+    product_id: r.product_id,
+    variant_id: r.variant_id ?? null,
+    qty: Number(qty),
+    min_stock_qty: min,
+    required_qty,                 // ← explicit for the frontend
+    deficit: required_qty,        // ← keep for backward-compat
+    rule_id: r.id,
+    rule_updated_at: r.updatedAt,
+  });
+}
+    }
+
+    // “latest 5” → strongest deficit first, then latest rule update
+    items.sort((a, b) =>
+      b.deficit - a.deficit ||
+      new Date(b.rule_updated_at) - new Date(a.rule_updated_at)
+    );
+
+    return res.json({ ok: true, rows: items.slice(0, limit) });
+  } catch (err) {
+    if (!err.status) err.status = 500;
+    next(err);
+  }
+};
+
+// -------- /rules/alerts/dead ----------
+exports.alertsDead = async (req, res, next) => {
+  try {
+    const limit = Math.min(parseInt(req.query.limit || '5', 10), 50);
+
+    const rules = await InventoryRule.findAll({
+      where: { active: true, dead_stock_days: { [Op.ne]: null } },
+      order: [['updatedAt', 'DESC'], ['id', 'DESC']],
+      limit: 2000,
+    });
+
+    const items = [];
+    for (const r of rules) {
+      const qty = await sumNormalQty(r.product_id, r.variant_id);
+      if (qty <= 0) continue; // only interesting if we actually have stock
+
+      const { anchor } = await fetchDeadstockAnchor(r.product_id, r.variant_id);
+      if (!anchor) continue;
+
+     const days_since_anchor = Math.floor((Date.now() - anchor.getTime()) / 86400000);
+const threshold = Number(r.dead_stock_days ?? 0);
+const dead_days = Math.max(0, days_since_anchor - threshold); // ← how long it’s actually “dead”
+
+if (dead_days > 0) {
+  items.push({
+    product_id: r.product_id,
+    variant_id: r.variant_id ?? null,
+    qty: Number(qty),
+    days_since_anchor,            // keep both for transparency
+    rule_dead_stock_days: threshold,
+    dead_days,                    // ← NEW: what UI should display
+    rule_id: r.id,
+    rule_updated_at: r.updatedAt,
+  });
+}
+    }
+
+   // oldest/longest dead first
+items.sort((a, b) =>
+  b.dead_days - a.dead_days ||
+  new Date(b.rule_updated_at) - new Date(a.rule_updated_at)
+);
+
+    return res.json({ ok: true, rows: items.slice(0, limit) });
+  } catch (err) {
+    if (!err.status) err.status = 500;
+    next(err);
+  }
+};

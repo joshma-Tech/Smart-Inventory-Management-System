@@ -1,7 +1,7 @@
 // controllers/grn/dashboard.js
 'use strict';
 
-const { Op, fn, col, where } = require('sequelize');
+ const { Op, fn, col, where, literal } = require('sequelize');
 const db = require('../../models');
 
 // Models (handle name variations) + sequelize
@@ -228,4 +228,88 @@ exports.list = async (req, res) => {
 
   const data = [...poRows.map(mapPO), ...grnRows.map(mapGRN)];
   res.json({ page, size, data });
+};
+
+// append at end of file
+const startOfMonth = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), 1);
+const startOfNextMonth = (d = new Date()) => new Date(d.getFullYear(), d.getMonth() + 1, 1);
+
+const poTable =
+  (typeof PurchaseOrder.getTableName === 'function'
+    ? PurchaseOrder.getTableName()
+    : (PurchaseOrder.tableName || 'purchase_orders'));
+
+exports.metricsReceived = async (_req, res) => {
+  try {
+    const now = new Date();
+    const t0 = startOfDay(now), t1 = endOfDay(now);
+    const m0 = startOfMonth(now), m1 = startOfNextMonth(now);
+
+    const [received_today, received_month] = await Promise.all([
+      GrnHeader.count({ where: { status: 'Received', received_at: { [Op.between]: [t0, t1] } } }),
+      GrnHeader.count({ where: { status: 'Received', received_at: { [Op.gte]: m0, [Op.lt]: m1 } } }),
+    ]);
+
+    const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const d7 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const iso = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const d0s = iso(d0), d7s = iso(d7);
+
+    const upcoming_7d = await PurchaseOrder.count({
+      where: {
+        status: 'confirmed',
+        [Op.or]: [
+          { required_by_date: { [Op.between]: [d0s, d7s] } },
+          {
+            [Op.and]: [
+              { required_by_date: null },
+              literal(`DATE(confirmed_at) BETWEEN '${d0s}' AND '${d7s}'`),
+            ],
+          },
+        ],
+      
+        [Op.and]: [
+          literal(`NOT EXISTS (
+            SELECT 1 FROM grn_headers gh
+            WHERE gh.po_id = PurchaseOrder.id
+              AND gh.status = 'Received'
+          )`),
+        ],
+      },
+    });
+
+    res.json({ ok: true, received_today, received_month, upcoming_7d });
+  } catch (e) {
+    res.status(500).json({ ok: false, message: 'Internal server error' });
+  }
+};
+
+exports.seriesReceived = async (_req, res) => {
+  try {
+    const now = new Date();
+    const m0 = startOfMonth(now), m1 = startOfNextMonth(now);
+
+    const rows = await GrnHeader.findAll({
+      attributes: [
+        [fn('DATE', col('received_at')), 'd'],
+        [fn('COUNT', literal('*')), 'c'],
+      ],
+      where: { status: 'Received', received_at: { [Op.gte]: m0, [Op.lt]: m1 } },
+      group: [fn('DATE', col('received_at'))],
+      order: [[fn('DATE', col('received_at')), 'ASC']],
+      raw: true,
+    });
+
+    const byDay = new Map(rows.map(r => [String(r.d), Number(r.c) || 0]));
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const labels = Array.from({ length: daysInMonth }, (_, i) => pad2(i + 1));
+    const yyyy = now.getFullYear(), mm = pad2(now.getMonth() + 1);
+    const values = labels.map(dd => byDay.get(`${yyyy}-${mm}-${dd}`) || 0);
+
+    res.json({ ok: true, month: { labels, values } });
+  } catch (e) {
+    res.status(500).json({ ok: false, message: 'Internal server error' });
+  }
 };

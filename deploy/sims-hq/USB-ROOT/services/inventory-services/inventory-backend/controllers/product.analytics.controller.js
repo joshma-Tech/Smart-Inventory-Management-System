@@ -106,10 +106,14 @@ try {
   });
 
   // adjust this filter if you use a different reason for sales
-  netSold = await sumLedgerQty({
-    movement_type: 'OUT',
-    reason_code: 'SALE',
-  });
+ netSold = await sumLedgerQty({
+  movement_type: 'OUT',
+  [Sequelize.Op.or]: [
+    { ref_type: 'INVOICE' },
+    { sales_invoice_id: { [Sequelize.Op.ne]: null } },
+    { reason_code: 'SALE' }, // still count explicit SALE rows
+  ],
+});
 } catch {
   // keep zeros if ledger not available
 }
@@ -283,13 +287,18 @@ try {
   });
 
   netSoldLT = await sumLedgerQty({
-    ...base,
-    movement_type: 'OUT',
-    reason_code: 'SALE',
-  });
+  ...base,
+  movement_type: 'OUT',
+  [Sequelize.Op.or]: [
+    { ref_type: 'INVOICE' },
+    { sales_invoice_id: { [Sequelize.Op.ne]: null } },
+    { reason_code: 'SALE' },
+  ],
+});
 } catch {}
 
 // Outflow breakdown (uses movement_type/reason_code and qty_signed_nos)
+// Outflow breakdown: count invoice-tied OUTs as Sales
 let outflow = [];
 try {
   const base = { product_id: value.product_id };
@@ -300,21 +309,26 @@ try {
     attributes: [
       'movement_type',
       'reason_code',
+      // 1 if invoice-tied, else 0
+      [sequelize.literal(
+        '(CASE WHEN ref_type = "INVOICE" OR sales_invoice_id IS NOT NULL THEN 1 ELSE 0 END)'
+      ), 'is_invoice'],
       [sequelize.fn('SUM', sequelize.col('qty_signed_nos')), 'qty'],
     ],
-    group: ['movement_type', 'reason_code'],
+    group: ['movement_type', 'reason_code', 'is_invoice'],
     raw: true,
   });
 
   const map = new Map();
   for (const r of rows) {
-    const qty = Math.abs(asDec(r.qty)); // lifetime totals are absolute
+    const qty = Math.abs(asDec(r.qty));
     if (!qty) continue;
 
     const mt = String(r.movement_type || '').toUpperCase();
     const rc = String(r.reason_code || '').toUpperCase();
+    const isInvoice = Number(r.is_invoice) === 1;
 
-    if (mt === 'OUT' && rc === 'SALE') {
+    if (mt === 'OUT' && isInvoice) {
       map.set('Sales', (map.get('Sales') || 0) + qty);
     } else if (mt === 'OUT' && rc === 'SCRAP') {
       map.set('Scrap', (map.get('Scrap') || 0) + qty);

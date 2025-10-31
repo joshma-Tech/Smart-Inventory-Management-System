@@ -14,6 +14,9 @@ const Tax    = require('../controllers/purchaseOrders/tax');
 // VIEW / EXPORT
 router.get('/', Header.list);
 router.get('/export', Header.exportList);
+// METRICS / SERIES
+router.get('/metrics/confirmed', Header.metricsConfirmed);
+router.get('/series/confirmed',  Header.seriesConfirmed);
 router.get('/:id', Header.getOne);
 router.get('/:id/export', Header.exportOne);
 router.get('/:id/tax-breakup', Tax.getTaxBreakup);

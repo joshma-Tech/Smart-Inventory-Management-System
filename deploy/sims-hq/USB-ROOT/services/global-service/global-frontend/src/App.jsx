@@ -2,6 +2,7 @@
 import React, { useEffect, useState, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import client from './api/client.js';
+import { listCompanies, companyLogoURL } from './api/settings.js';
 import Layout from './components/layout.jsx';
 import Dashboard from './pages/dashboard.jsx';
 import Users from './pages/users.jsx';
@@ -37,17 +38,29 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
-        const [s, m] = await Promise.all([
+        const [s, m, companies] = await Promise.all([
           client.get('/global/settings'),
           client.get('/global/menu'),
+          listCompanies({ limit: 1 }),
         ]);
-        setSettings(s.data || {});
+                const c =
+          companies?.rows?.[0] ??
+          companies?.data?.[0] ??
+          companies?.[0] ?? null;
+
+        const company = {
+          id: c?.id ?? s.data?.company?.id ?? null,
+          name: c?.name ?? s.data?.company?.name ?? 'Company',
+          logoUrl: companyLogoURL(c?.logo_key ?? c?.logo ?? c?.logo_url),
+        };
+
+        setSettings({ ...(s.data || {}), company });
         setMenu(Array.isArray(m.data) ? m.data : []);
       } catch (e) {
         console.error('load error', e);
         setSettings({
           appName: 'Global Backend',
-          company: { name: 'Company' },
+          company: { name: 'Company', logoUrl: '' },
           user: { name: 'User' },
           notifications: 0,
         });

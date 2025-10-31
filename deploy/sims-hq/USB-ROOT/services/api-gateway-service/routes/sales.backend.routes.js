@@ -258,5 +258,33 @@ router.get(
     );
   }
 );
+// METRICS: paid totals (all-time / today / month)
+router.get(
+  '/sales-bills/metrics/paid',
+  authenticate,
+  checkPermission('sales_bills.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      // backend route lives under /sales in this service
+      client.get('/sales/metrics/paid', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+// METRICS: paid series (today by hour, month by day)
+router.get(
+  '/sales-bills/metrics/paid-series',
+  authenticate,
+  checkPermission('sales_bills.view'),
+  async (req, res) => {
+    await handle(res, () =>
+      client.get('/sales/metrics/paid-series', { ...fwd(req), params: req.query })
+    );
+  }
+);
+
+
+
+
 
 export default router;
