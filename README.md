@@ -1,7 +1,7 @@
 # Smart Inventory Management System (SIMS)
 
 A microservices inventory and point-of-sale (POS) web app built by a six-person team
-for **TechStock Solutions**, as our AUT BCIS R&D Capstone Project (March – November 2025).
+for **TechStock Solutions**, as our AUT BCIS R&D Project (March – November 2025).
 
 > This is a public copy of our team repository, shared with the team's agreement
 > for portfolio use. Original repo: Shaik22175079/smart-inventory-ms
